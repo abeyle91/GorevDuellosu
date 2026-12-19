@@ -503,6 +503,7 @@
         <div id="activeGameWrap" class="panel-hidden" style="display:flex;flex-direction:column;gap:10px;">
 
         <div id="gameResultBar" class="panel-hidden" style="display:flex;gap:8px;">
+          <button id="gameRematchBtn" class="btn btn-success" type="button" style="flex:1;">🔄 Tekrar Oyna</button>
           <button id="gameDoneReturnBtn" class="btn btn-primary" type="button" style="flex:1;">Görev Listesine Dön</button>
         </div>
 
@@ -639,6 +640,7 @@
           <button id="numGuessBtn" class="btn btn-primary" type="button" style="width:100%;margin-bottom:10px;">Tahmin Et</button>
           <div id="numHistory" class="num-history"></div>
         </div>
+        <button id="exitGameBtn" class="btn btn-danger btn-sm" type="button" style="align-self:center;margin-top:6px;">Oyundan Çık</button>
         </div>
 
       </section>
@@ -1506,6 +1508,7 @@
           ? `👀 ${playerName(ps[0])} vs ${playerName(ps[1])} — ${duel.isFree ? 'Serbest Oyun' : `"${duel.taskTitle}"`} (İzleyici)`
           : `🎮 ${playerName(ps[0])} vs ${playerName(ps[1])} — ${tail}`;
         document.getElementById('gameResultBar').classList.toggle('panel-hidden', !duel.finished);
+        document.getElementById('exitGameBtn').classList.toggle('panel-hidden', Boolean(duel.finished));
         document.getElementById('gameDoneReturnBtn').textContent = duel.isFree ? 'Oyun Alanına Dön' : 'Görev Listesine Dön';
         selectGameView(duel.gameKey);
         showMainTab('games');
@@ -1532,7 +1535,21 @@
             toast(`${playerName(winnerRoomIdx)} kazandı!`);
           }
           document.getElementById('gameResultBar').classList.remove('panel-hidden');
+          document.getElementById('exitGameBtn').classList.add('panel-hidden');
           renderActiveDuelBar();
+        }
+      }
+      function finishGameAsDraw() {
+        const duel = appState.activeDuel;
+        sfx.draw();
+        if (duel && !duel.finished) {
+          duel.finished = true;
+          document.getElementById('stakeText').textContent = `🤝 Berabere!${duel.isFree ? '' : ' Görev boşta kaldı — tekrar oynayabilirsiniz.'}`;
+          document.getElementById('gameResultBar').classList.remove('panel-hidden');
+          document.getElementById('exitGameBtn').classList.add('panel-hidden');
+          renderActiveDuelBar();
+          if (appState.mode === 'online') pushPatch({ activeDuel: duel });
+          toast('Oyun berabere bitti!');
         }
       }
       function backToTasks() {
@@ -1549,6 +1566,45 @@
         document.getElementById('gameResultBar').classList.add('panel-hidden');
         showMainTab(wasFree ? 'games' : 'tasks');
         renderTasks(); renderActiveDuelBar();
+      });
+      document.getElementById('exitGameBtn').addEventListener('click', () => {
+        const wasFree = Boolean(appState.activeDuel && appState.activeDuel.isFree);
+        appState.activeDuel = null;
+        if (appState.mode === 'online') pushPatch({ activeDuel: null });
+        document.getElementById('stakeBanner').classList.add('panel-hidden');
+        document.getElementById('gameResultBar').classList.add('panel-hidden');
+        sfx.click();
+        showMainTab(wasFree ? 'games' : 'tasks');
+        renderTasks(); renderActiveDuelBar();
+        toast('Oyundan çıkıldı');
+      });
+      document.getElementById('gameRematchBtn').addEventListener('click', async () => {
+        const prev = appState.activeDuel;
+        if (!prev) return;
+        const ps = Array.isArray(prev.players) ? prev.players : [0, 1];
+        const nextStarterSeat = (prev.starterSeat ?? 0) === 0 ? 1 : 0;
+        const nextDuel = {
+          isFree: Boolean(prev.isFree),
+          taskId: prev.taskId || '',
+          taskTitle: prev.taskTitle || 'Serbest Oyun',
+          gameKey: prev.gameKey,
+          players: ps,
+          starterIdx: ps[nextStarterSeat],
+          starterSeat: nextStarterSeat,
+          finished: false,
+          ts: Date.now()
+        };
+        if (prev.gameKey === 'pen') penResolvedRound = -1;
+        const fresh = freshGameObj(prev.gameKey, nextStarterSeat);
+        appState.activeDuel = nextDuel;
+        appState.lastDuelTs = nextDuel.ts;
+        applyRemoteGame(prev.gameKey, fresh);
+        if (appState.mode === 'online') {
+          await pushPatch({ activeDuel: nextDuel, [`games/${prev.gameKey}`]: fresh });
+        }
+        openDuelView(nextDuel);
+        sfx.success();
+        toast('Yeni el başladı!');
       });
 
       function freshGameObj(k, s) {
@@ -1931,8 +1987,9 @@
           cell.disabled = lock || c4Row(c) === -1; cell.addEventListener('click', () => dropC4(c)); bd.appendChild(cell);
         }
         const st = document.getElementById('c4Status');
-        st.textContent = c4.over ? `${gamePlayerName(c4.turn)} Kazandı!` : `Sıra: ${gamePlayerName(c4.turn)}`;
-        st.className = 'status-bar ' + (c4.over ? 'win' : (c4.turn === 0 ? 'p1' : 'p2'));
+        const c4Draw = c4.over && (!Array.isArray(c4.winCells) || c4.winCells.length === 0);
+        st.textContent = c4Draw ? 'Berabere!' : (c4.over ? `${gamePlayerName(c4.turn)} Kazandı!` : `Sıra: ${gamePlayerName(c4.turn)}`);
+        st.className = 'status-bar ' + (c4Draw ? '' : (c4.over ? 'win' : (c4.turn === 0 ? 'p1' : 'p2')));
       }
       function dropC4(col) {
         if (c4.over || (appState.mode === 'online' && c4.turn !== gameMySeat())) return;
@@ -1940,7 +1997,7 @@
         const p = c4.turn; c4.board[r][col] = p; sfx.drop();
         const w = c4WinCheck(p);
         if (w) { c4.over = true; c4.winCells = w; renderC4(); syncGameState('c4', c4); finishGameWithWinner(p); return; }
-        if (c4.board.every(row => row.every(v => v !== -1))) { c4.over = true; sfx.draw(); renderC4(); syncGameState('c4', c4); return; }
+        if (c4.board.every(row => row.every(v => v !== -1))) { c4.over = true; c4.winCells = []; renderC4(); syncGameState('c4', c4); finishGameAsDraw(); return; }
         c4.turn = 1 - p; renderC4(); syncGameState('c4', c4);
       }
 

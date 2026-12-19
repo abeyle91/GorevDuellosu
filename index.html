@@ -94,6 +94,13 @@
     .modal-sub-del { margin-left: auto; border: none; background: transparent; color: #94a3b8; font-size: 16px; cursor: pointer; padding: 0 4px; }
     .modal-sub-del:hover { color: #e11d48; }
     .sub-add-row { display: flex; gap: 6px; }
+    .kind-toggle { display: flex; gap: 6px; background: #f1f5f9; padding: 4px; border-radius: 11px; }
+    .kind-btn { flex: 1; border: none; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 800; background: transparent; color: #475569; cursor: pointer; }
+    .kind-btn.active { background: #fff; color: #4338ca; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08); }
+    .badge-list { background: #fef3c7; color: #92400e; }
+    .free-arena { display: flex; flex-direction: column; gap: 10px; }
+    .free-arena-head h3 { margin: 0; font-size: 16px; font-weight: 800; color: #1e293b; }
+    .free-arena-head p { margin: 3px 0 0; font-size: 12px; color: #64748b; }
 
     .btn {
       border: 1px solid transparent; border-radius: 12px; font-family: inherit;
@@ -441,6 +448,10 @@
       <!-- TASKS PANEL -->
       <section id="tasksPanel" class="card">
         <form id="addTaskForm" class="add-task-grid">
+          <div class="kind-toggle">
+            <button type="button" class="kind-btn active" data-kind="task">📋 Görev (Tarihli)</button>
+            <button type="button" class="kind-btn" data-kind="list">📝 Liste (Tarihsiz)</button>
+          </div>
           <input id="taskTitleInput" class="input" type="text" maxlength="60" placeholder="Yeni görev (örn: Çamaşır yıkamak)" required />
           <div class="add-task-row2">
             <input id="taskDueInput" class="input" type="datetime-local" aria-label="Termin tarih ve saat" />
@@ -468,13 +479,28 @@
           <button id="backToTasksBtn" class="btn btn-secondary btn-sm" type="button">Listeye Dön</button>
         </div>
 
-        <div class="game-tabs-mini" id="gameTabsBar">
-          <button class="gtab active" type="button" data-g="bs">Gemi</button>
-          <button class="gtab" type="button" data-g="pen">Penaltı</button>
-          <button class="gtab" type="button" data-g="rps">TKM</button>
-          <button class="gtab" type="button" data-g="c4">4'lü</button>
-          <button class="gtab" type="button" data-g="num">Sayı</button>
+        <div id="freeArenaBox" class="free-arena">
+          <div class="free-arena-head">
+            <h3>🎮 Oyun Alanı</h3>
+            <p>Göreve bağlı olmadan sadece eğlencesine oyun isteği gönder! <em>Rastgele</em> seçersen sen başlarsın, oyunu <em>kendin seçersen</em> rakip başlar.</p>
+          </div>
+          <div id="arenaTargetWrap" class="target-pick-wrap panel-hidden">
+            <label class="field-lbl" for="arenaTargetSelect" style="margin:0;">Kime gönderilsin?</label>
+            <select id="arenaTargetSelect"></select>
+          </div>
+          <div id="arenaSoloNote" class="fb-note panel-hidden" style="margin:0;">
+            Odada henüz tek başınasın. Bir arkadaşın oda adı ve şifreyle katılınca oyun isteği gönderebilirsin.
+          </div>
+          <div class="game-pick-grid" id="arenaGameBtns">
+            <button class="game-pick-btn full" type="button" data-free-pick="random">🎲 Rastgele Oyun (Ben Başlarım)</button>
+            <button class="game-pick-btn" type="button" data-free-pick="bs">🚢 Gemi Batırmaca</button>
+            <button class="game-pick-btn" type="button" data-free-pick="pen">⚽ Penaltı</button>
+            <button class="game-pick-btn" type="button" data-free-pick="rps">✂️ Taş-Kağıt-Makas</button>
+            <button class="game-pick-btn" type="button" data-free-pick="c4">🔴 4'lü Bağla</button>
+            <button class="game-pick-btn" type="button" data-free-pick="num" style="grid-column:1/-1;justify-content:center;">🔢 Sayı Tahmin (1–50)</button>
+          </div>
         </div>
+        <div id="activeGameWrap" class="panel-hidden" style="display:flex;flex-direction:column;gap:10px;">
 
         <div id="gameResultBar" class="panel-hidden" style="display:flex;gap:8px;">
           <button id="gameDoneReturnBtn" class="btn btn-primary" type="button" style="flex:1;">Görev Listesine Dön</button>
@@ -612,6 +638,7 @@
           </div>
           <button id="numGuessBtn" class="btn btn-primary" type="button" style="width:100%;margin-bottom:10px;">Tahmin Et</button>
           <div id="numHistory" class="num-history"></div>
+        </div>
         </div>
 
       </section>
@@ -781,6 +808,7 @@
         roomLabel: '',
         roomPass: '',
         filter: 'all',
+        newKind: 'task',
         selectedTaskId: null,
         activeGame: 'bs',
         activeDuel: null,
@@ -1171,12 +1199,52 @@
       });
 
       // Tabs & Task List
+      function renderArenaLauncher() {
+        const hasActive = Boolean(appState.activeDuel && !appState.activeDuel.finished);
+        document.getElementById('freeArenaBox').classList.toggle('panel-hidden', hasActive);
+        document.getElementById('activeGameWrap').classList.toggle('panel-hidden', !hasActive);
+        if (hasActive) return;
+        const others = appState.names.map((nm, i) => ({ nm, i })).filter(x => x.i !== meIdx());
+        const tWrap = document.getElementById('arenaTargetWrap');
+        const tSel = document.getElementById('arenaTargetSelect');
+        const solo = document.getElementById('arenaSoloNote');
+        tSel.innerHTML = '';
+        const btns = document.querySelectorAll('[data-free-pick]');
+        if (others.length === 0) {
+          tWrap.classList.add('panel-hidden');
+          solo.classList.remove('panel-hidden');
+          btns.forEach(b => b.disabled = true);
+        } else {
+          solo.classList.add('panel-hidden');
+          btns.forEach(b => b.disabled = false);
+          others.forEach(o => {
+            const opt = document.createElement('option');
+            opt.value = String(o.i); opt.textContent = o.nm;
+            tSel.appendChild(opt);
+          });
+          tWrap.classList.toggle('panel-hidden', others.length < 2);
+        }
+      }
+      document.querySelectorAll('[data-free-pick]').forEach(btn => btn.addEventListener('click', async () => {
+        const sel = document.getElementById('arenaTargetSelect');
+        const from = meIdx();
+        const to = sel && sel.value !== '' ? Number(sel.value) : otherIdx();
+        if (from === to || Number.isNaN(to)) { toast('Önce odada başka bir kişi olmalı'); return; }
+        const ch = btn.dataset.freePick, isRand = ch === 'random';
+        const gameKey = isRand ? GAME_KEYS[Math.floor(Math.random() * GAME_KEYS.length)] : ch;
+        const item = { kind: 'challenge', isFree: true, taskId: '', taskTitle: 'Serbest Oyun', gameKey, isRandom: isRand, fromIdx: from, toIdx: to, starterIdx: isRand ? from : to, ts: Date.now() };
+        appState.pendingInbox = item;
+        await pushPatch({ inbox: item });
+        sfx.click();
+        toast(`${playerName(to)} için serbest oyun isteği gönderildi!`);
+      }));
       function showMainTab(w) {
         const isT = w === 'tasks';
         document.getElementById('tabTasks').classList.toggle('active', isT);
         document.getElementById('tabGames').classList.toggle('active', !isT);
         document.getElementById('tasksPanel').classList.toggle('panel-hidden', !isT);
         document.getElementById('gamesPanel').classList.toggle('panel-hidden', isT);
+        if (!isT) renderArenaLauncher();
         renderActiveDuelBar();
       }
       document.getElementById('tabTasks').addEventListener('click', () => { sfx.click(); showMainTab('tasks'); });
@@ -1208,12 +1276,14 @@
           const row = document.createElement('div'); row.className = 'task-item' + (t.done ? ' done' : '');
           const chk = document.createElement('button'); chk.type = 'button'; chk.className = 'task-check' + (t.done ? ' checked' : ''); chk.innerHTML = t.done ? '✓' : '';
           chk.addEventListener('click', (e) => { e.stopPropagation(); t.done = !t.done; t.done ? sfx.success() : sfx.click(); syncTasks(); renderTasks(); });
-          const due = formatDue(t.due);
+          const isList = t.kind === 'list' || !t.due;
+          const due = isList ? null : formatDue(t.due);
           const badge = t.assignee === null ? `<span class="badge badge-free">Boşta</span>` : `<span class="badge ${badgeClassFor(t.assignee)}">${esc(playerName(t.assignee))}</span>`;
+          const timeBadge = isList ? `<span class="badge badge-list">📝 Liste</span>` : `<span class="badge ${due.overdue && !t.done ? 'badge-overdue' : 'badge-due'}">⏰ ${due.text}</span>`;
           const subDone = t.subtasks.filter(s => s.done).length;
           const subChip = t.subtasks.length ? `<span class="badge badge-sub">✓ ${subDone}/${t.subtasks.length}</span>` : '';
           const body = document.createElement('div'); body.className = 'task-body';
-          body.innerHTML = `<div class="task-title">${esc(t.title)}</div><div class="task-meta">${badge}<span class="badge ${due.overdue && !t.done ? 'badge-overdue' : 'badge-due'}">⏰ ${due.text}</span>${subChip}</div>`;
+          body.innerHTML = `<div class="task-title">${esc(t.title)}</div><div class="task-meta">${badge}${timeBadge}${subChip}</div>`;
           row.appendChild(chk); row.appendChild(body); row.addEventListener('click', () => openTaskModal(t.id));
           wrap.appendChild(row);
           if (t.subtasks.length) {
@@ -1240,11 +1310,20 @@
         });
       }
 
+      document.querySelectorAll('[data-kind]').forEach(btn => btn.addEventListener('click', () => {
+        appState.newKind = btn.dataset.kind;
+        document.querySelectorAll('[data-kind]').forEach(b => b.classList.toggle('active', b.dataset.kind === appState.newKind));
+        const isList = appState.newKind === 'list';
+        document.getElementById('taskDueInput').classList.toggle('panel-hidden', isList);
+        document.getElementById('taskTitleInput').placeholder = isList ? 'Yeni liste (örn: Market alışverişi)' : 'Yeni görev (örn: Çamaşır yıkamak)';
+        sfx.click();
+      }));
       document.getElementById('addTaskForm').addEventListener('submit', (e) => {
         e.preventDefault();
         const te = document.getElementById('taskTitleInput'), de = document.getElementById('taskDueInput');
         const title = (te.value || '').trim(); if (!title) return;
-        appState.tasks.unshift({ id: 't' + Date.now() + Math.floor(Math.random() * 999), title, due: de.value || defaultDue(6), assignee: null, done: false, subtasks: [] });
+        const isList = appState.newKind === 'list';
+        appState.tasks.unshift({ id: 't' + Date.now() + Math.floor(Math.random() * 999), kind: appState.newKind, title, due: isList ? '' : (de.value || defaultDue(6)), assignee: null, done: false, subtasks: [] });
         te.value = ''; sfx.success(); syncTasks(); renderTasks();
       });
       document.querySelectorAll('[data-filter]').forEach(btn => btn.addEventListener('click', () => {
@@ -1271,7 +1350,7 @@
         const t = appState.tasks.find(x => x.id === id); if (!t) return;
         appState.selectedTaskId = id; sfx.click();
         document.getElementById('modalTaskTitle').textContent = t.title;
-        document.getElementById('modalTaskMeta').textContent = `${formatDue(t.due).text} • ${t.assignee === null ? 'Boşta' : 'Şu an: ' + playerName(t.assignee)}`;
+        document.getElementById('modalTaskMeta').textContent = `${(t.kind === 'list' || !t.due) ? '📝 Liste' : formatDue(t.due).text} • ${t.assignee === null ? 'Boşta' : 'Şu an: ' + playerName(t.assignee)}`;
         const others = appState.names.map((nm, i) => ({ nm, i })).filter(x => x.i !== meIdx());
         const targetWrap = document.getElementById('modalTargetWrap');
         const targetSel = document.getElementById('modalTargetSelect');
@@ -1382,7 +1461,7 @@
         } else {
           const gLabel = item.isRandom ? `Rastgele (${GAME_NAMES[item.gameKey]})` : GAME_NAMES[item.gameKey];
           document.getElementById('inboxTitle').textContent = `🎲 Oyun Talebi — ${playerName(item.fromIdx)}`;
-          document.getElementById('inboxText').textContent = `"${item.taskTitle}" için ${gLabel}! İlk hamle: ${playerName(item.starterIdx)}.`;
+          document.getElementById('inboxText').textContent = item.isFree ? `Eğlencesine ${gLabel}! İlk hamle: ${playerName(item.starterIdx)}.` : `"${item.taskTitle}" için ${gLabel}! İlk hamle: ${playerName(item.starterIdx)}.`;
         }
       }
       document.getElementById('inboxAcceptBtn').addEventListener('click', async () => {
@@ -1395,7 +1474,7 @@
         } else {
           const players = [item.fromIdx, item.toIdx];
           const starterSeat = item.starterIdx === item.fromIdx ? 0 : 1;
-          const duel = { taskId: item.taskId, taskTitle: item.taskTitle, gameKey: item.gameKey, players, starterIdx: item.starterIdx, starterSeat, finished: false, ts: Date.now() };
+          const duel = { isFree: Boolean(item.isFree), taskId: item.taskId || '', taskTitle: item.taskTitle || 'Serbest Oyun', gameKey: item.gameKey, players, starterIdx: item.starterIdx, starterSeat, finished: false, ts: Date.now() };
           appState.activeDuel = duel; appState.lastDuelTs = duel.ts;
           const fresh = freshGameObj(item.gameKey, starterSeat);
           applyRemoteGame(item.gameKey, fresh);
@@ -1416,19 +1495,18 @@
         document.querySelectorAll('[data-g]').forEach(b => b.classList.toggle('active', b.dataset.g === key));
         GAME_KEYS.forEach(k => document.getElementById('g-' + k).classList.toggle('panel-hidden', k !== key));
       }
-      document.querySelectorAll('[data-g]').forEach(b => b.addEventListener('click', () => {
-        if (appState.activeDuel && !appState.activeDuel.finished) return;
-        sfx.click(); selectGameView(b.dataset.g);
-      }));
       function openDuelView(duel) {
         document.getElementById('stakeBanner').classList.remove('panel-hidden');
+        document.getElementById('freeArenaBox').classList.add('panel-hidden');
+        document.getElementById('activeGameWrap').classList.remove('panel-hidden');
         const ps = Array.isArray(duel.players) ? duel.players : [0, 1];
         const isSpec = appState.mode === 'online' && !ps.includes(meIdx());
+        const tail = duel.isFree ? 'Serbest Oyun' : `"${duel.taskTitle}" • Kaybeden yapar!`;
         document.getElementById('stakeText').textContent = isSpec
-          ? `👀 ${playerName(ps[0])} vs ${playerName(ps[1])} — "${duel.taskTitle}" (İzleyici modu)`
-          : `🎯 ${playerName(ps[0])} vs ${playerName(ps[1])} — "${duel.taskTitle}" • Kaybeden yapar!`;
-        document.getElementById('gameTabsBar').classList.add('panel-hidden');
+          ? `👀 ${playerName(ps[0])} vs ${playerName(ps[1])} — ${duel.isFree ? 'Serbest Oyun' : `"${duel.taskTitle}"`} (İzleyici)`
+          : `🎮 ${playerName(ps[0])} vs ${playerName(ps[1])} — ${tail}`;
         document.getElementById('gameResultBar').classList.toggle('panel-hidden', !duel.finished);
+        document.getElementById('gameDoneReturnBtn').textContent = duel.isFree ? 'Oyun Alanına Dön' : 'Görev Listesine Dön';
         selectGameView(duel.gameKey);
         showMainTab('games');
         renderActiveDuelBar();
@@ -1441,28 +1519,36 @@
         (appState.mode === 'online' ? winnerRoomIdx === meIdx() : true) ? sfx.applause() : sfx.fail();
         if (duel && !duel.finished) {
           duel.finished = true;
-          const t = appState.tasks.find(x => x.id === duel.taskId);
-          if (t) t.assignee = loserRoomIdx;
-          if (appState.mode === 'local') saveLocalTasks();
-          renderTasks();
-          document.getElementById('stakeText').textContent = `🏁 ${playerName(winnerRoomIdx)} kazandı! "${duel.taskTitle}" → ${playerName(loserRoomIdx)}`;
+          if (!duel.isFree) {
+            const t = appState.tasks.find(x => x.id === duel.taskId);
+            if (t) t.assignee = loserRoomIdx;
+            renderTasks();
+            document.getElementById('stakeText').textContent = `🏁 ${playerName(winnerRoomIdx)} kazandı! "${duel.taskTitle}" → ${playerName(loserRoomIdx)}`;
+            if (appState.mode === 'online') pushPatch({ tasks: appState.tasks, activeDuel: duel });
+            toast(`Kaybeden: ${playerName(loserRoomIdx)} → Görev atandı!`);
+          } else {
+            document.getElementById('stakeText').textContent = `🏁 ${playerName(winnerRoomIdx)} kazandı!`;
+            if (appState.mode === 'online') pushPatch({ activeDuel: duel });
+            toast(`${playerName(winnerRoomIdx)} kazandı!`);
+          }
           document.getElementById('gameResultBar').classList.remove('panel-hidden');
           renderActiveDuelBar();
-          if (appState.mode === 'online') pushPatch({ tasks: appState.tasks, activeDuel: duel });
-          toast(`Kaybeden: ${playerName(loserRoomIdx)} → Görev atandı!`);
         }
       }
       function backToTasks() {
         document.getElementById('stakeBanner').classList.add('panel-hidden');
-        document.getElementById('gameTabsBar').classList.remove('panel-hidden');
         document.getElementById('gameResultBar').classList.add('panel-hidden');
         showMainTab('tasks'); renderTasks(); renderActiveDuelBar();
       }
       document.getElementById('backToTasksBtn').addEventListener('click', backToTasks);
       document.getElementById('gameDoneReturnBtn').addEventListener('click', () => {
+        const wasFree = Boolean(appState.activeDuel && appState.activeDuel.isFree);
         appState.activeDuel = null;
         if (appState.mode === 'online') pushPatch({ activeDuel: null });
-        backToTasks();
+        document.getElementById('stakeBanner').classList.add('panel-hidden');
+        document.getElementById('gameResultBar').classList.add('panel-hidden');
+        showMainTab(wasFree ? 'games' : 'tasks');
+        renderTasks(); renderActiveDuelBar();
       });
 
       function freshGameObj(k, s) {
@@ -1746,7 +1832,7 @@
 
       // === 3) RPS ===
       const RPS_SVG = {
-        rock: `<svg width="42" height="42" viewBox="0 0 64 64"><circle cx="32" cy="34" r="22" fill="#e2e8f0" stroke="#334155" stroke-width="3.5"/></svg>`,
+        rock: `<svg width="44" height="44" viewBox="0 0 64 64"><polygon points="18,16 38,10 54,22 56,42 40,54 16,52 8,36" fill="#94a3b8" stroke="#1e293b" stroke-width="3.5" stroke-linejoin="round"/><polygon points="18,16 38,10 42,26 22,30" fill="#cbd5e1"/><polygon points="42,26 54,22 56,42 40,40" fill="#64748b"/><polygon points="22,30 42,26 40,40 16,52 8,36" fill="#8092a8" opacity="0.55"/></svg>`,
         paper: `<svg width="42" height="42" viewBox="0 0 64 64"><rect x="14" y="10" width="36" height="44" rx="6" fill="#fef3c7" stroke="#d97706" stroke-width="3.5"/></svg>`,
         scissors: `<svg width="42" height="42" viewBox="0 0 64 64"><circle cx="20" cy="44" r="9" fill="#fee2e2" stroke="#dc2626" stroke-width="3.5"/><circle cx="44" cy="44" r="9" fill="#fee2e2" stroke="#dc2626" stroke-width="3.5"/><path d="M26 37 L46 12 M38 37 L18 12" stroke="#334155" stroke-width="4.5" stroke-linecap="round"/></svg>`,
         hidden: `<svg width="36" height="36" viewBox="0 0 64 64"><circle cx="32" cy="32" r="22" fill="#e2e8f0" stroke="#94a3b8" stroke-width="3"/><text x="32" y="42" text-anchor="middle" font-size="28" font-weight="900" fill="#64748b">?</text></svg>`
@@ -1761,10 +1847,15 @@
         document.getElementById('rpsName0').textContent = gamePlayerName(0);
         document.getElementById('rpsName1').textContent = gamePlayerName(1);
         const revs = [rps.rev0 || '', rps.rev1 || ''];
+        const mySeat = gameMySeat();
+        const myChoice = mySeat === 0 ? rps.p0Pick : (mySeat === 1 ? rps.p1Pick : '');
         [0, 1].forEach(i => {
           const pe = document.getElementById('rpsPips' + i); pe.innerHTML = '';
           for (let k = 0; k < 3; k++) { const s = document.createElement('span'); s.className = 'rps-pip' + (k < rps.scores[i] ? ` on-p${i + 1}` : ''); pe.appendChild(s); }
-          const ce = document.getElementById('rpsCard' + i); ce.innerHTML = revs[i] ? RPS_SVG[revs[i]] : RPS_SVG.hidden; ce.className = 'rps-card-show' + (rps.winSide === i ? ' win' : '');
+          const ce = document.getElementById('rpsCard' + i);
+          const showKey = revs[i] ? revs[i] : (i === mySeat && myChoice ? myChoice : '');
+          ce.innerHTML = showKey ? RPS_SVG[showKey] : RPS_SVG.hidden;
+          ce.className = 'rps-card-show' + (rps.winSide === i ? ' win' : '');
         });
         const my = gameMySeat();
         const isSpec = my < 0;

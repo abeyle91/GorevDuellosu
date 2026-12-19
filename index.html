@@ -881,16 +881,20 @@
       function clearSession() { try { localStorage.removeItem('gd_session'); } catch (e) {} }
       function randomCode() { const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let o = ''; for (let i = 0; i < 4; i++) o += c[Math.floor(Math.random() * c.length)]; return o; }
 
+      let inFlightWrites = 0;
       async function pushPatch(patchObj) {
         if (appState.mode !== 'online') return;
         const rev = Date.now();
-        appState.lastRev = rev;
+        inFlightWrites++;
         try {
           await fbPatch(roomPath(), { ...patchObj, updatedAt: rev });
+          appState.lastRev = rev;
           document.getElementById('connDot').className = 'dot connected';
         } catch (e) {
           document.getElementById('connDot').className = 'dot error';
           toast('Senkronizasyon hatası — tekrar dene');
+        } finally {
+          inFlightWrites = Math.max(0, inFlightWrites - 1);
         }
       }
 
@@ -902,12 +906,32 @@
       async function syncGameState(key, dataObj) {
         if (appState.mode !== 'online') return;
         const rev = Date.now();
-        appState.lastRev = rev;
+        inFlightWrites++;
         try {
-          await fbPut(roomPath(`games/${key}`), dataObj);
-          await fbPatch(roomPath(), { updatedAt: rev });
+          await fbPatch(roomPath(), { [`games/${key}`]: dataObj, updatedAt: rev });
+          appState.lastRev = rev;
+          document.getElementById('connDot').className = 'dot connected';
         } catch (e) {
+          document.getElementById('connDot').className = 'dot error';
           toast('Hamle kaydedilemedi, interneti kontrol et');
+        } finally {
+          inFlightWrites = Math.max(0, inFlightWrites - 1);
+        }
+      }
+
+      async function syncGamePatch(subPathObj) {
+        if (appState.mode !== 'online') return;
+        const rev = Date.now();
+        inFlightWrites++;
+        try {
+          await fbPatch(roomPath(), { ...subPathObj, updatedAt: rev });
+          appState.lastRev = rev;
+          document.getElementById('connDot').className = 'dot connected';
+        } catch (e) {
+          document.getElementById('connDot').className = 'dot error';
+          toast('Hamle kaydedilemedi, interneti kontrol et');
+        } finally {
+          inFlightWrites = Math.max(0, inFlightWrites - 1);
         }
       }
 
@@ -923,8 +947,12 @@
 
       async function pullRoom(force = false) {
         if (!HAS_FIREBASE || !appState.roomCode) return;
+        if (!force && inFlightWrites > 0) return;
         try {
+          const revBefore = appState.lastRev;
           const data = await fbGet(roomPath());
+          if (!force && inFlightWrites > 0) return;
+          if (!force && appState.lastRev !== revBefore) return;
           if (!data) {
             document.getElementById('connDot').className = 'dot error';
             document.getElementById('connText').textContent = 'Oda bulunamadı';
@@ -1429,12 +1457,74 @@
         if (k === 'c4') return freshC4Obj(s);
         return freshNumObj(s);
       }
+      function toPair(val, fallback) {
+        if (Array.isArray(val)) return [val[0] !== undefined && val[0] !== null ? val[0] : fallback, val[1] !== undefined && val[1] !== null ? val[1] : fallback];
+        if (val && typeof val === 'object') return [val[0] !== undefined && val[0] !== null ? val[0] : fallback, val[1] !== undefined && val[1] !== null ? val[1] : fallback];
+        return [fallback, fallback];
+      }
       function applyRemoteGame(k, obj) {
-        if (k === 'bs') { Object.assign(bs, obj); renderBs(); }
-        if (k === 'pen') { Object.assign(pen, obj); renderPen(); }
-        if (k === 'rps') { Object.assign(rps, obj); renderRps(); }
-        if (k === 'c4') { Object.assign(c4, obj); renderC4(); }
-        if (k === 'num') { Object.assign(num, obj); renderNum(); }
+        if (!obj || typeof obj !== 'object') return;
+        if (k === 'bs') {
+          const ready = toPair(obj.ready, false);
+          bs.phase = obj.phase || 'setup';
+          bs.turn = Number(obj.turn ?? 0);
+          bs.starter = Number(obj.starter ?? 0);
+          bs.ready = [Boolean(ready[0]), Boolean(ready[1])];
+          if (obj.players) {
+            const p0 = obj.players[0], p1 = obj.players[1];
+            if (p0 && Array.isArray(p0.board) && Array.isArray(p0.ships)) bs.players[0] = p0;
+            if (p1 && Array.isArray(p1.board) && Array.isArray(p1.ships)) bs.players[1] = p1;
+          }
+          renderBs();
+        }
+        if (k === 'pen') {
+          const shots = obj.shots || {};
+          const sc = toPair(obj.scores, 0);
+          pen.shooter = Number(obj.shooter ?? 0);
+          pen.shots = [Array.isArray(shots[0]) ? shots[0] : [], Array.isArray(shots[1]) ? shots[1] : []];
+          pen.scores = [Number(sc[0] || 0), Number(sc[1] || 0)];
+          pen.p0Pick = obj.p0Pick !== undefined && obj.p0Pick !== null ? Number(obj.p0Pick) : -1;
+          pen.p1Pick = obj.p1Pick !== undefined && obj.p1Pick !== null ? Number(obj.p1Pick) : -1;
+          pen.over = Boolean(obj.over);
+          if (!penAnim && !pen.over && pen.p0Pick !== -1 && pen.p1Pick !== -1) {
+            resolvePen(pen.p0Pick, pen.p1Pick);
+            return;
+          }
+          renderPen();
+        }
+        if (k === 'rps') {
+          const sc = toPair(obj.scores, 0);
+          rps.scores = [Number(sc[0] || 0), Number(sc[1] || 0)];
+          rps.p0Pick = obj.p0Pick ? String(obj.p0Pick) : '';
+          rps.p1Pick = obj.p1Pick ? String(obj.p1Pick) : '';
+          rps.rev0 = obj.rev0 ? String(obj.rev0) : '';
+          rps.rev1 = obj.rev1 ? String(obj.rev1) : '';
+          rps.winSide = obj.winSide !== undefined && obj.winSide !== null ? Number(obj.winSide) : -1;
+          rps.over = Boolean(obj.over);
+          if (!rps.over && !rps.rev0 && rps.p0Pick && rps.p1Pick) {
+            resolveRps(rps.p0Pick, rps.p1Pick);
+            return;
+          }
+          renderRps();
+        }
+        if (k === 'c4') {
+          c4.turn = Number(obj.turn ?? 0);
+          c4.over = Boolean(obj.over);
+          c4.winCells = Array.isArray(obj.winCells) ? obj.winCells : [];
+          if (Array.isArray(obj.board) && obj.board.length === 5) {
+            c4.board = obj.board.map(row => Array.isArray(row) ? row : Array(6).fill(-1));
+          }
+          renderC4();
+        }
+        if (k === 'num') {
+          num.secret = Number(obj.secret ?? 25);
+          num.min = Number(obj.min ?? 1);
+          num.max = Number(obj.max ?? 50);
+          num.turn = Number(obj.turn ?? 0);
+          num.history = Array.isArray(obj.history) ? obj.history : [];
+          num.over = Boolean(obj.over);
+          renderNum();
+        }
       }
 
       // === 1) BATTLESHIP ===
@@ -1525,19 +1615,40 @@
       }
       document.getElementById('bsPrivacyBtn').addEventListener('click', () => { sfx.click(); document.getElementById('bsPrivacy').classList.add('panel-hidden'); document.getElementById('bsArea').classList.remove('panel-hidden'); if (bsPrivFn) { const f = bsPrivFn; bsPrivFn = null; f(); } });
       document.getElementById('bsShuffleBtn').addEventListener('click', () => { sfx.click(); const p = appState.mode === 'online' ? gameMySeat() : (bs.ready[0] ? 1 : 0); if (p < 0) return; bs.players[p] = genFleet(); renderBs(); });
-      document.getElementById('bsStartBtn').addEventListener('click', () => {
-        sfx.click(); const p = appState.mode === 'online' ? gameMySeat() : (bs.ready[0] ? 1 : 0); if (p < 0) return;
+      document.getElementById('bsStartBtn').addEventListener('click', async () => {
+        sfx.click(); const p = gameMySeat(); if (p < 0) return;
         bs.ready[p] = true;
-        if (bs.ready[0] && bs.ready[1]) { bs.phase = 'battle'; bs.turn = bs.starter; }
-        renderBs(); syncGameState('bs', bs);
+        const patch = { [`games/bs/players/${p}`]: bs.players[p], [`games/bs/ready/${p}`]: true };
+        if (bs.ready[0] && bs.ready[1]) {
+          bs.phase = 'battle'; bs.turn = bs.starter;
+          patch['games/bs/phase'] = 'battle';
+          patch['games/bs/turn'] = bs.starter;
+        }
+        renderBs();
+        await syncGamePatch(patch);
+        // Check if opponent also just became ready
+        if (bs.phase === 'setup') {
+          try {
+            const remote = await fbGet(roomPath('games/bs'));
+            if (remote) {
+              const r = toPair(remote.ready, false);
+              if (r[0] && r[1] && remote.phase !== 'battle') {
+                bs.ready = [true, true]; bs.phase = 'battle'; bs.turn = bs.starter;
+                renderBs();
+                await syncGamePatch({ 'games/bs/phase': 'battle', 'games/bs/turn': bs.starter });
+              }
+            }
+          } catch (e) {}
+        }
       });
 
       // === 2) PENALTY ===
-      function freshPenObj(s = 0) { return { shooter: s, shots: [[], []], scores: [0, 0], picks: [null, null], over: false }; }
+      function freshPenObj(s = 0) { return { shooter: s, shots: [[], []], scores: [0, 0], p0Pick: -1, p1Pick: -1, over: false }; }
       const pen = freshPenObj(0); let penAnim = false;
+      function penMyPick(seat) { return seat === pen.shooter ? pen.p0Pick : pen.p1Pick; }
       function renderPen() {
         if (!Array.isArray(pen.shots)) pen.shots = [[], []];
-        if (!Array.isArray(pen.picks)) pen.picks = [null, null];
+        if (!Array.isArray(pen.scores)) pen.scores = [0, 0];
         document.getElementById('penName0').textContent = gamePlayerName(0);
         document.getElementById('penName1').textContent = gamePlayerName(1);
         document.getElementById('penScore0').textContent = pen.scores[0];
@@ -1547,15 +1658,19 @@
           const lst = pen.shots[idx] || [];
           for (let i = 0; i < Math.max(5, lst.length); i++) { const d = document.createElement('span'); d.className = 'pen-dot' + (lst[i] === 'G' ? ' goal' : (lst[i] === 'S' ? ' save' : '')); el.appendChild(d); }
         });
-        const slot = appState.mode === 'online' ? (gameMySeat() === pen.shooter ? 0 : 1) : (pen.picks[0] === null ? 0 : 1);
+        const my = gameMySeat();
+        const isSpec = my < 0;
+        const isShooter = my === pen.shooter;
+        const myPick = isSpec ? -1 : penMyPick(my);
         document.querySelectorAll('[data-pen-zone]').forEach(b => {
-          b.disabled = pen.over || penAnim || (appState.mode === 'online' && pen.picks[slot] !== null);
-          b.classList.toggle('selected', appState.mode === 'online' && pen.picks[slot] === Number(b.dataset.penZone));
+          b.disabled = pen.over || penAnim || isSpec || myPick !== -1;
+          b.classList.toggle('selected', !isSpec && myPick === Number(b.dataset.penZone));
         });
         const st = document.getElementById('penStatus');
         if (pen.over) { const w = pen.scores[0] > pen.scores[1] ? 0 : 1; st.textContent = `${gamePlayerName(w)} Kazandı!`; st.className = 'status-bar win'; }
-        else if (appState.mode === 'online') { st.textContent = pen.picks[slot] !== null ? 'Diğer oyuncu bekleniyor...' : (slot === 0 ? 'ŞUTÖR SENSİN — Köşe seç!' : 'KALECİ SENSİN — Köşe seç!'); st.className = 'status-bar ' + (slot === 0 ? 'p1' : 'p2'); }
-        else { st.textContent = slot === 0 ? `${gamePlayerName(pen.shooter)} ŞUT ÇEKİYOR` : `${gamePlayerName(1 - pen.shooter)} KALECİ — Köşe seç`; st.className = 'status-bar ' + (slot === 0 ? 'p1' : 'p2'); }
+        else if (isSpec) { st.textContent = `${gamePlayerName(pen.shooter)} şut çekiyor`; st.className = 'status-bar'; }
+        else if (myPick !== -1) { st.textContent = 'Rakip bekleniyor...'; st.className = 'status-bar'; }
+        else { st.textContent = isShooter ? '⚽ ŞUTÖR SENSİN — Köşe seç!' : '🧤 KALECİ SENSİN — Köşe seç!'; st.className = 'status-bar ' + (isShooter ? 'p1' : 'p2'); }
       }
       function checkPenWin() {
         const [s0, s1] = pen.scores, n0 = (pen.shots[0] || []).length, n1 = (pen.shots[1] || []).length;
@@ -1564,6 +1679,7 @@
         return -1;
       }
       function resolvePen(sz, dz) {
+        if (penAnim) return;
         penAnim = true; sfx.kick();
         const X = [102, 200, 298];
         document.getElementById('penKeeper').style.transform = `translate(${X[dz]}px,98px) rotate(${dz === 0 ? -24 : (dz === 2 ? 24 : 0)}deg)`;
@@ -1574,7 +1690,8 @@
         if (goal) pen.scores[pen.shooter]++;
         setTimeout(() => { document.getElementById('penResultText').textContent = goal ? 'GOL!' : 'KURTARIŞ!'; document.getElementById('penResultText').setAttribute('fill', goal ? '#4ade80' : '#f87171'); document.getElementById('penResultBanner').style.opacity = '1'; goal ? sfx.success() : sfx.fail(); }, 250);
         setTimeout(() => {
-          const w = checkPenWin(); pen.picks = [null, null]; penAnim = false;
+          const w = checkPenWin();
+          pen.p0Pick = -1; pen.p1Pick = -1; penAnim = false;
           document.getElementById('penKeeper').style.transform = 'translate(200px,108px)';
           document.getElementById('penBall').style.transform = 'translate(200px,216px) scale(1)';
           document.getElementById('penResultBanner').style.opacity = '0';
@@ -1582,17 +1699,20 @@
           pen.shooter = 1 - pen.shooter; renderPen(); syncGameState('pen', pen);
         }, 1200);
       }
-      document.querySelectorAll('[data-pen-zone]').forEach(btn => btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-pen-zone]').forEach(btn => btn.addEventListener('click', async () => {
         if (pen.over || penAnim) return;
+        const my = gameMySeat(); if (my < 0) return;
+        const isShooter = my === pen.shooter;
+        if (isShooter && pen.p0Pick !== -1) return;
+        if (!isShooter && pen.p1Pick !== -1) return;
         const z = Number(btn.dataset.penZone); sfx.click();
-        if (appState.mode === 'online') {
-          if (gameMySeat() < 0) return; const slot = gameMySeat() === pen.shooter ? 0 : 1; if (pen.picks[slot] !== null) return;
-          pen.picks[slot] = z;
-          if (pen.picks[0] !== null && pen.picks[1] !== null) resolvePen(pen.picks[0], pen.picks[1]);
-          else { renderPen(); syncGameState('pen', pen); }
+        const key = isShooter ? 'p0Pick' : 'p1Pick';
+        pen[key] = z;
+        if (pen.p0Pick !== -1 && pen.p1Pick !== -1) {
+          resolvePen(pen.p0Pick, pen.p1Pick);
         } else {
-          if (pen.picks[0] === null) { pen.picks[0] = z; document.getElementById('penArea').classList.add('panel-hidden'); document.getElementById('penPrivacy').classList.remove('panel-hidden'); document.getElementById('penPrivacyTitle').textContent = `Kaleci: ${gamePlayerName(1 - pen.shooter)}`; }
-          else { pen.picks[1] = z; resolvePen(pen.picks[0], pen.picks[1]); }
+          renderPen();
+          await syncGamePatch({ [`games/pen/${key}`]: z });
         }
       }));
       document.getElementById('penPrivacyBtn').addEventListener('click', () => { sfx.click(); document.getElementById('penPrivacy').classList.add('panel-hidden'); document.getElementById('penArea').classList.remove('panel-hidden'); renderPen(); });
@@ -1607,51 +1727,67 @@
       document.getElementById('rpsIconRock').innerHTML = RPS_SVG.rock;
       document.getElementById('rpsIconPaper').innerHTML = RPS_SVG.paper;
       document.getElementById('rpsIconScissors').innerHTML = RPS_SVG.scissors;
-      function freshRpsObj() { return { scores: [0, 0], picks: [null, null], rev: [null, null], winSide: -1, over: false }; }
+      function freshRpsObj() { return { scores: [0, 0], p0Pick: '', p1Pick: '', rev0: '', rev1: '', winSide: -1, over: false }; }
       const rps = freshRpsObj();
       function renderRps() {
-        if (!Array.isArray(rps.picks)) rps.picks = [null, null];
-        if (!Array.isArray(rps.rev)) rps.rev = [null, null];
+        if (!Array.isArray(rps.scores)) rps.scores = [0, 0];
         document.getElementById('rpsName0').textContent = gamePlayerName(0);
         document.getElementById('rpsName1').textContent = gamePlayerName(1);
+        const revs = [rps.rev0 || '', rps.rev1 || ''];
         [0, 1].forEach(i => {
           const pe = document.getElementById('rpsPips' + i); pe.innerHTML = '';
           for (let k = 0; k < 3; k++) { const s = document.createElement('span'); s.className = 'rps-pip' + (k < rps.scores[i] ? ` on-p${i + 1}` : ''); pe.appendChild(s); }
-          const ce = document.getElementById('rpsCard' + i); ce.innerHTML = rps.rev[i] ? RPS_SVG[rps.rev[i]] : RPS_SVG.hidden; ce.className = 'rps-card-show' + (rps.winSide === i ? ' win' : '');
+          const ce = document.getElementById('rpsCard' + i); ce.innerHTML = revs[i] ? RPS_SVG[revs[i]] : RPS_SVG.hidden; ce.className = 'rps-card-show' + (rps.winSide === i ? ' win' : '');
         });
         const my = gameMySeat();
+        const isSpec = my < 0;
+        const myPick = isSpec ? '' : (my === 0 ? rps.p0Pick : rps.p1Pick);
+        const revealed = Boolean(rps.rev0 && rps.rev1);
         document.querySelectorAll('[data-rps-pick]').forEach(b => {
-          b.disabled = rps.over || rps.rev[0] !== null || (appState.mode === 'online' && rps.picks[my] !== null);
-          b.classList.toggle('picked', appState.mode === 'online' && rps.picks[my] === b.dataset.rpsPick);
+          b.disabled = rps.over || revealed || isSpec || Boolean(myPick);
+          b.classList.toggle('picked', !isSpec && myPick === b.dataset.rpsPick);
         });
-        document.getElementById('rpsNextBtn').classList.toggle('panel-hidden', rps.over || rps.rev[0] === null);
+        document.getElementById('rpsNextBtn').classList.toggle('panel-hidden', rps.over || !revealed);
         const st = document.getElementById('rpsStatus');
         if (rps.over) { const w = rps.scores[0] >= 3 ? 0 : 1; st.textContent = `${gamePlayerName(w)} Seriyi Kazandı!`; st.className = 'status-bar win'; }
-        else if (rps.rev[0] !== null) { st.textContent = rps.winSide === -1 ? 'Berabere!' : `${gamePlayerName(rps.winSide)} bu eli aldı!`; st.className = 'status-bar ' + (rps.winSide === 0 ? 'p1' : (rps.winSide === 1 ? 'p2' : '')); }
-        else st.textContent = (appState.mode === 'online' && rps.picks[my]) ? 'Rakip bekleniyor...' : 'Hamleni seç! (İlk 3 alır)';
+        else if (revealed) { st.textContent = rps.winSide === -1 ? 'Berabere! Sonraki el için butona bas.' : `${gamePlayerName(rps.winSide)} bu eli aldı!`; st.className = 'status-bar ' + (rps.winSide === 0 ? 'p1' : (rps.winSide === 1 ? 'p2' : '')); }
+        else if (isSpec) { st.textContent = 'Oyuncular seçim yapıyor...'; st.className = 'status-bar'; }
+        else { st.textContent = myPick ? 'Rakip bekleniyor...' : 'Hamleni seç! (İlk 3 alır)'; st.className = 'status-bar'; }
       }
       function rpsWin(a, b) { if (a === b) return -1; return ((a === 'rock' && b === 'scissors') || (a === 'paper' && b === 'rock') || (a === 'scissors' && b === 'paper')) ? 0 : 1; }
       function resolveRps(a, b) {
-        rps.rev = [a, b]; const w = rpsWin(a, b); rps.winSide = w;
+        rps.rev0 = a; rps.rev1 = b;
+        const w = rpsWin(a, b); rps.winSide = w;
         if (w === -1) sfx.draw();
-        else { rps.scores[w]++; if (rps.scores[w] >= 3) { rps.over = true; renderRps(); syncGameState('rps', rps); finishGameWithWinner(w); return; } (appState.mode === 'online' ? w === gameMySeat() : true) ? sfx.success() : sfx.fail(); }
+        else {
+          rps.scores[w]++;
+          if (rps.scores[w] >= 3) {
+            rps.over = true; renderRps(); syncGameState('rps', rps); finishGameWithWinner(w); return;
+          }
+          w === gameMySeat() ? sfx.success() : sfx.fail();
+        }
         renderRps(); syncGameState('rps', rps);
       }
-      document.querySelectorAll('[data-rps-pick]').forEach(btn => btn.addEventListener('click', () => {
-        if (rps.over || rps.rev[0] !== null) return;
+      document.querySelectorAll('[data-rps-pick]').forEach(btn => btn.addEventListener('click', async () => {
+        if (rps.over || (rps.rev0 && rps.rev1)) return;
+        const my = gameMySeat(); if (my < 0) return;
+        const key = my === 0 ? 'p0Pick' : 'p1Pick';
+        if (rps[key]) return;
         const ch = btn.dataset.rpsPick; sfx.click();
-        if (appState.mode === 'online') {
-          const my = gameMySeat(); if (my < 0 || rps.picks[my] !== null) return;
-          rps.picks[my] = ch;
-          if (rps.picks[0] && rps.picks[1]) resolveRps(rps.picks[0], rps.picks[1]);
-          else { renderRps(); syncGameState('rps', rps); }
+        rps[key] = ch;
+        if (rps.p0Pick && rps.p1Pick) {
+          resolveRps(rps.p0Pick, rps.p1Pick);
         } else {
-          if (!rps.picks[0]) { rps.picks[0] = ch; document.getElementById('rpsArea').classList.add('panel-hidden'); document.getElementById('rpsPrivacy').classList.remove('panel-hidden'); }
-          else { rps.picks[1] = ch; resolveRps(rps.picks[0], rps.picks[1]); }
+          renderRps();
+          await syncGamePatch({ [`games/rps/${key}`]: ch });
         }
       }));
-      document.getElementById('rpsPrivacyBtn').addEventListener('click', () => { sfx.click(); document.getElementById('rpsPrivacy').classList.add('panel-hidden'); document.getElementById('rpsArea').classList.remove('panel-hidden'); renderRps(); });
-      document.getElementById('rpsNextBtn').addEventListener('click', () => { sfx.click(); rps.picks = [null, null]; rps.rev = [null, null]; rps.winSide = -1; renderRps(); syncGameState('rps', rps); });
+      document.getElementById('rpsNextBtn').addEventListener('click', async () => {
+        sfx.click();
+        rps.p0Pick = ''; rps.p1Pick = ''; rps.rev0 = ''; rps.rev1 = ''; rps.winSide = -1;
+        renderRps();
+        await syncGameState('rps', rps);
+      });
 
       // === 4) CONNECT 4 ===
       function freshC4Obj(s = 0) { return { board: Array.from({ length: 5 }, () => Array(6).fill(-1)), turn: s, over: false, winCells: [] }; }

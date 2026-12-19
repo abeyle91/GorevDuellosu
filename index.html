@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Görev Düellosu — Kalıcı Ortak Liste &amp; Oyunlar</title>
+  <title>Görev Düellosu — Düello Odası &amp; Oyun Odası</title>
   <style>
     :root {
       --bg: #f1f5f9;
@@ -31,9 +31,11 @@
       min-height: 100vh;
       font-family: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background:
-        radial-gradient(circle at 12% 8%, rgba(79, 70, 229, 0.09), transparent 36%),
-        radial-gradient(circle at 90% 90%, rgba(225, 29, 72, 0.07), transparent 36%),
-        var(--bg);
+        radial-gradient(circle at 8% 6%, rgba(99, 102, 241, 0.22), transparent 34%),
+        radial-gradient(circle at 92% 10%, rgba(236, 72, 153, 0.18), transparent 32%),
+        radial-gradient(circle at 85% 92%, rgba(16, 185, 129, 0.16), transparent 36%),
+        radial-gradient(circle at 15% 88%, rgba(245, 158, 11, 0.14), transparent 34%),
+        #eef2ff;
       color: var(--text);
       display: flex;
       justify-content: center;
@@ -43,28 +45,55 @@
     .app { width: 100%; max-width: 560px; display: flex; flex-direction: column; gap: 12px; }
     .panel-hidden { display: none !important; }
 
-    .header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px; }
+    .header {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 14px; border-radius: 18px;
+      background: linear-gradient(135deg, #4338ca 0%, #7c3aed 52%, #ec4899 100%);
+      color: #fff; box-shadow: 0 10px 26px rgba(79, 70, 229, 0.28);
+    }
     .brand { display: flex; align-items: center; gap: 10px; }
     .brand-icon {
-      width: 40px; height: 40px; border-radius: 12px;
-      background: linear-gradient(135deg, #4f46e5, #e11d48);
+      width: 42px; height: 42px; border-radius: 13px;
+      background: rgba(255, 255, 255, 0.22); border: 1.5px solid rgba(255, 255, 255, 0.4);
       color: #fff; display: grid; place-items: center; font-weight: 900; font-size: 16px;
-      box-shadow: 0 6px 14px rgba(79, 70, 229, 0.25);
+      backdrop-filter: blur(4px);
     }
-    .brand h1 { margin: 0; font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
-    .brand p { margin: 1px 0 0; font-size: 12px; color: var(--text-muted); }
+    .brand h1 { margin: 0; font-size: 18px; font-weight: 900; letter-spacing: -0.02em; color: #fff; }
+    .brand p { margin: 1px 0 0; font-size: 12px; color: rgba(255, 255, 255, 0.88); font-weight: 500; }
 
     .icon-btn {
-      border: 1px solid var(--border); background: var(--surface); color: var(--text);
-      width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; cursor: pointer;
+      border: 1.5px solid rgba(255, 255, 255, 0.35); background: rgba(255, 255, 255, 0.18); color: #fff;
+      width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; cursor: pointer;
     }
-    .icon-btn:hover { background: var(--surface-muted); }
+    .icon-btn:hover { background: rgba(255, 255, 255, 0.28); }
 
     .card {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: var(--radius); box-shadow: var(--shadow);
+      background: rgba(255, 255, 255, 0.96); border: 1.5px solid rgba(99, 102, 241, 0.16);
+      border-radius: var(--radius); box-shadow: 0 12px 32px rgba(67, 56, 202, 0.10);
       padding: 16px; display: flex; flex-direction: column; gap: 13px;
     }
+    .task-card-wrap { display: flex; flex-direction: column; gap: 0; border-radius: 14px; border: 1.5px solid #e2e8f0; background: #fff; overflow: hidden; transition: border-color 0.14s ease, box-shadow 0.14s ease; }
+    .task-card-wrap:hover { border-color: #a5b4fc; box-shadow: 0 6px 18px rgba(79, 70, 229, 0.08); }
+    .task-card-wrap .task-item { border: none; border-radius: 0; box-shadow: none; background: transparent; }
+    .task-card-wrap.done { opacity: 0.72; }
+    .subtask-list { display: flex; flex-direction: column; gap: 4px; padding: 0 12px 10px 44px; background: #f8fafc; border-top: 1px dashed #e2e8f0; }
+    .subtask-list:empty { display: none; }
+    .subtask-row { display: flex; align-items: center; gap: 8px; padding-top: 7px; font-size: 13px; color: #334155; }
+    .subtask-row.done span { text-decoration: line-through; color: #94a3b8; }
+    .subtask-chk {
+      width: 18px; height: 18px; border-radius: 6px; border: 1.5px solid #94a3b8;
+      background: #fff; color: #fff; font-size: 11px; font-weight: 900;
+      display: grid; place-items: center; cursor: pointer; flex-shrink: 0; padding: 0;
+    }
+    .subtask-chk.checked { background: linear-gradient(135deg, #10b981, #059669); border-color: #059669; }
+    .badge-sub { background: #ede9fe; color: #5b21b6; }
+    .modal-subtasks { display: flex; flex-direction: column; gap: 7px; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 10px; }
+    .modal-subtasks-title { font-size: 11px; font-weight: 800; color: #475569; text-transform: uppercase; letter-spacing: 0.4px; }
+    .modal-sub-row { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+    .modal-sub-row.done span { text-decoration: line-through; color: #94a3b8; }
+    .modal-sub-del { margin-left: auto; border: none; background: transparent; color: #94a3b8; font-size: 16px; cursor: pointer; padding: 0 4px; }
+    .modal-sub-del:hover { color: #e11d48; }
+    .sub-add-row { display: flex; gap: 6px; }
 
     .btn {
       border: 1px solid transparent; border-radius: 12px; font-family: inherit;
@@ -73,8 +102,8 @@
     }
     .btn:active:not(:disabled) { transform: scale(0.97); }
     .btn:disabled { opacity: 0.52; cursor: default; }
-    .btn-primary { background: var(--accent); color: #fff; }
-    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-primary { background: linear-gradient(135deg, #4f46e5, #7c3aed); color: #fff; box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25); }
+    .btn-primary:hover:not(:disabled) { background: linear-gradient(135deg, #4338ca, #6d28d9); }
     .btn-secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
     .btn-secondary:hover:not(:disabled) { background: var(--surface-muted); }
     .btn-danger { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
@@ -188,6 +217,26 @@
     .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
     .modal-head h3 { margin: 0; font-size: 17px; font-weight: 800; }
     .modal-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .saved-rooms { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
+    .saved-rooms-title { font-size: 11px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.4px; }
+    .saved-room-item { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--surface-alt); }
+    .saved-room-meta { flex: 1; min-width: 0; }
+    .saved-room-meta strong { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .saved-room-meta span { font-size: 11px; color: var(--text-muted); }
+    .saved-room-del { border: none; background: transparent; color: var(--text-muted); font-size: 18px; line-height: 1; padding: 2px 6px; cursor: pointer; }
+    .saved-room-del:hover { color: var(--p1); }
+    .target-pick-wrap { display: flex; flex-direction: column; gap: 5px; background: var(--surface-alt); border: 1px solid var(--border); border-radius: 12px; padding: 9px 11px; }
+    .target-pick-wrap select { width: 100%; border: 1.5px solid var(--border); border-radius: 10px; padding: 8px 10px; font-size: 14px; font-weight: 600; background: var(--surface); color: var(--text); outline: none; }
+    .member-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 2px; }
+    .member-chip { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; border: 1px solid transparent; }
+    .badge-m0 { background: var(--p1-soft); color: var(--p1); border-color: #fecaca; }
+    .badge-m1 { background: var(--p2-soft); color: var(--p2); border-color: #bfdbfe; }
+    .badge-m2 { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
+    .badge-m3 { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+    .badge-m4 { background: #f3e8ff; color: #6b21a8; border-color: #e9d5ff; }
+    .badge-m5 { background: #ccfbf1; color: #115e59; border-color: #99f6e4; }
+    .badge-m6 { background: #fce7f3; color: #9d174d; border-color: #fbcfe8; }
+    .badge-m7 { background: #e0e7ff; color: #3730a3; border-color: #c7d2fe; }
     .modal-close { border: none; background: var(--surface-muted); width: 32px; height: 32px; border-radius: 999px; font-size: 16px; cursor: pointer; }
 
     .game-pick-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
@@ -304,7 +353,7 @@
         <div class="brand-icon">GD</div>
         <div>
           <h1>Görev Düellosu</h1>
-          <p>Kalıcı ortak liste • Kaybeden yapar!</p>
+          <p>Düello Odası • Oyun Odası • Görev Listeleri</p>
         </div>
       </div>
       <button id="muteBtn" class="icon-btn" type="button" title="Sesi Aç/Kapat" aria-label="Sesi Aç veya Kapat">
@@ -316,20 +365,12 @@
     <!-- LOBBY / NAME ENTRY VIEW -->
     <section id="lobbyView" class="card">
       <div class="lobby-hero">
-        <h2>Önce İsimlerini Girin</h2>
-        <p>Kalıcı oda sayesinde 1 saat ya da <strong>1 gün sonra</strong> bile aynı linkten kaldığınız yerden devam edebilirsiniz.</p>
-      </div>
-
-      <div id="resumeBox" class="resume-box panel-hidden">
-        <div>
-          <strong id="resumeTitle">Kaldığın oda bulundu</strong>
-          <span id="resumeSub">Hemen geri dön</span>
-        </div>
-        <button id="resumeBtn" class="btn btn-primary btn-sm" type="button">Devam Et</button>
+        <h2>🎯 Düello Odası</h2>
+        <p>Oda adı ve şifresiyle giriş yap; görev listeni paylaş, alt görevleri takip et, oyun odasında kapış! (maks. <strong>8 kişi</strong>)</p>
       </div>
 
       <div id="fbMissingNote" class="fb-note panel-hidden">
-        <strong>Bulut bağlantısı henüz eklenmedi:</strong> Kalıcı online oda için kodun en üstündeki <code>FIREBASE_DB_URL</code> satırına kendi Firebase Realtime Database adresini yapıştır (aşağıdaki <em>Tek Cihazda Başla</em> şu an hemen çalışır).
+        <strong>Bulut bağlantısı henüz eklenmedi:</strong> Oda kurmak için kodun en üstündeki <code>FIREBASE_DB_URL</code> satırına Firebase adresini yapıştır.
       </div>
 
       <div>
@@ -337,20 +378,28 @@
         <input id="myNameInput" class="input" type="text" maxlength="18" placeholder="Örn: Seyfettin" />
       </div>
 
-      <button id="createRoomBtn" class="btn btn-primary" type="button">Kalıcı Online Oda Kur</button>
+      <div class="room-row">
+        <div style="flex:1.2;">
+          <label class="field-lbl" for="roomNameInput">Oda Adı</label>
+          <input id="roomNameInput" class="input" type="text" maxlength="24" placeholder="Örn: evimiz" />
+        </div>
+        <div style="flex:1;">
+          <label class="field-lbl" for="roomPassInput">Oda Şifresi</label>
+          <input id="roomPassInput" class="input" type="password" maxlength="24" placeholder="Şifre" />
+        </div>
+      </div>
 
       <div class="room-row">
-        <input id="roomCodeInput" class="input room-code-inp" type="text" maxlength="6" placeholder="KOD" aria-label="Oda kodu" />
+        <button id="createRoomBtn" class="btn btn-primary" type="button" style="flex:1;">Oda Kur</button>
         <button id="joinRoomBtn" class="btn btn-secondary" type="button" style="flex:1;">Odaya Katıl</button>
       </div>
 
-      <div class="divider-text">veya tek cihazda dene</div>
-
-      <div>
-        <label class="field-lbl" for="demoPartnerInput">Diğer Kişinin Adı (Tek Cihaz)</label>
-        <input id="demoPartnerInput" class="input" type="text" maxlength="18" placeholder="Örn: Büşra" value="Büşra" />
+      <div id="savedRoomsWrap" class="saved-rooms panel-hidden">
+        <div class="saved-rooms-title">Kayıtlı Odalarım</div>
+        <div id="savedRoomsList" style="display:flex;flex-direction:column;gap:6px;"></div>
       </div>
-      <button id="startLocalBtn" class="btn btn-secondary" type="button">Tek Cihazda Başla</button>
+
+
     </section>
 
     <!-- MAIN APP VIEW -->
@@ -360,11 +409,8 @@
           <span id="connDot" class="dot"></span>
           <span id="connText">Tek Cihaz Modu</span>
         </div>
-        <div id="localPersonaWrap" class="persona-switch">
-          <button id="personaBtn0" class="persona-btn active p1" type="button">Seyfettin</button>
-          <button id="personaBtn1" class="persona-btn p2" type="button">Büşra</button>
-        </div>
-        <div id="onlineShareWrap" class="panel-hidden" style="display:flex;gap:5px;align-items:center;">
+
+        <div id="onlineShareWrap" style="display:flex;gap:5px;align-items:center;">
           <span id="roomBadge" style="font-family:monospace;font-weight:800;font-size:13px;">----</span>
           <button id="copyLinkBtn" class="btn btn-secondary btn-sm" type="button">Link</button>
           <button id="refreshBtn" class="btn btn-secondary btn-sm" type="button" title="Yenile">↻</button>
@@ -372,6 +418,7 @@
         </div>
       </div>
 
+      <div id="memberChipsBar" class="member-chips panel-hidden"></div>
       <div id="activeDuelBar" class="active-duel-bar panel-hidden">
         <span id="activeDuelBarText">🎲 Devam eden bir düello var!</span>
         <button id="openActiveDuelBtn" class="btn btn-primary btn-sm" type="button">Oyuna Gir</button>
@@ -584,8 +631,23 @@
       </div>
 
       <div id="modalActionsMain" style="display:flex;flex-direction:column;gap:8px;">
+        <div class="modal-subtasks">
+          <div class="modal-subtasks-title">Alt Görevler</div>
+          <div id="modalSubtaskList" style="display:flex;flex-direction:column;gap:6px;"></div>
+          <div class="sub-add-row">
+            <input id="modalSubtaskInput" class="input" type="text" maxlength="60" placeholder="Alt madde ekle..." style="padding:7px 10px;font-size:13px;" />
+            <button id="modalSubtaskAddBtn" class="btn btn-primary btn-sm" type="button">+ Ekle</button>
+          </div>
+        </div>
         <button id="actClaimBtn" class="btn btn-primary" type="button">Ben Alayım</button>
-        <button id="actProposeBtn" class="btn btn-secondary" type="button">Karşı Tarafa Öner</button>
+        <div id="modalTargetWrap" class="target-pick-wrap panel-hidden">
+          <label class="field-lbl" for="modalTargetSelect" style="margin:0;">Kime gönderilsin?</label>
+          <select id="modalTargetSelect"></select>
+        </div>
+        <div id="modalSoloNote" class="fb-note panel-hidden" style="margin:0;">
+          Odada henüz tek başınasın. Bir arkadaşın oda adı ve şifreyle katılınca öneri ve oyun talebi gönderebilirsin.
+        </div>
+        <button id="actProposeBtn" class="btn btn-secondary" type="button">Öner</button>
         <button id="actDuelBtn" class="btn btn-success" type="button">🎲 Görev İçin Oyun Oyna</button>
         <button id="actDeleteBtn" class="btn btn-danger btn-sm" type="button">Görevi Sil</button>
       </div>
@@ -710,12 +772,15 @@
       }
 
       // App State
+      const MAX_PLAYERS = 8;
       const appState = {
         mode: 'lobby', // lobby | local | online
-        role: 'host',  // host (0) | guest (1)
+        myIdx: 0,
         names: ['Seyfettin', 'Büşra'],
         localActor: 0,
         roomCode: '',
+        roomLabel: '',
+        roomPass: '',
         filter: 'all',
         selectedTaskId: null,
         activeGame: 'bs',
@@ -728,10 +793,47 @@
         lastDuelTs: 0
       };
 
-      function meIdx() { return appState.mode === 'online' ? (appState.role === 'host' ? 0 : 1) : appState.localActor; }
-      function otherIdx() { return 1 - meIdx(); }
-      function playerName(i) { return appState.names[i] || (i === 0 ? '1. Oyuncu' : '2. Oyuncu'); }
+      function meIdx() { return appState.mode === 'online' ? appState.myIdx : appState.localActor; }
+      function otherIdx() {
+        if (appState.mode !== 'online') return 1 - appState.localActor;
+        const sel = document.getElementById('modalTargetSelect');
+        if (sel && sel.value !== '') {
+          const v = Number(sel.value);
+          if (!Number.isNaN(v) && v !== meIdx() && v >= 0 && v < appState.names.length) return v;
+        }
+        const first = appState.names.findIndex((_, i) => i !== meIdx());
+        return first >= 0 ? first : 0;
+      }
+      function playerName(i) { return appState.names[i] || `${(i ?? 0) + 1}. Oyuncu`; }
+      function badgeClassFor(i) { return `badge-m${Math.abs(Number(i) || 0) % 8}`; }
+      function duelPlayers() {
+        if (appState.activeDuel && Array.isArray(appState.activeDuel.players) && appState.activeDuel.players.length === 2) {
+          return appState.activeDuel.players;
+        }
+        return [0, 1];
+      }
+      function gameMySeat() {
+        if (appState.mode !== 'online') return appState.localActor;
+        const [p0, p1] = duelPlayers();
+        if (meIdx() === p0) return 0;
+        if (meIdx() === p1) return 1;
+        return -1; // izleyici
+      }
+      function gamePlayerName(seat) {
+        const ps = duelPlayers();
+        return playerName(ps[seat] ?? seat);
+      }
       function roomPath(sub = '') { return `rooms/${appState.roomCode}${sub ? '/' + sub : ''}`; }
+      function slugRoomId(raw) {
+        const map = { 'ç':'c','ğ':'g','ı':'i','İ':'i','ö':'o','ş':'s','ü':'u','Ç':'c','Ğ':'g','Ö':'o','Ş':'s','Ü':'u' };
+        return String(raw || '').trim()
+          .replace(/[çğıİöşüÇĞÖŞÜ]/g, ch => map[ch] || ch)
+          .toUpperCase()
+          .replace(/[^A-Z0-9_-]/g, '-')
+          .replace(/-+/g, '-')
+          .replace(/^-|-$/g, '')
+          .slice(0, 28);
+      }
 
       function defaultDue(h = 24) {
         const d = new Date(Date.now() + h * 3600000), p = n => String(n).padStart(2, '0');
@@ -746,12 +848,35 @@
         ];
       }
       function saveLocalTasks() { try { localStorage.setItem('gd_tasks', JSON.stringify(appState.tasks)); } catch (e) {} }
-      function saveSession() {
+      function loadSavedRooms() {
         try {
-          if (appState.mode === 'online' && appState.roomCode) {
-            localStorage.setItem('gd_session', JSON.stringify({ code: appState.roomCode, role: appState.role, myName: playerName(meIdx()) }));
-          }
-        } catch (e) {}
+          const arr = JSON.parse(localStorage.getItem('gd_saved_rooms') || '[]');
+          return Array.isArray(arr) ? arr : [];
+        } catch (e) { return []; }
+      }
+      function persistSavedRooms(arr) {
+        try { localStorage.setItem('gd_saved_rooms', JSON.stringify(arr.slice(0, 25))); } catch (e) {}
+      }
+      function upsertSavedRoom(entry) {
+        const list = loadSavedRooms().filter(r => r.code !== entry.code);
+        list.unshift({ ...entry, lastUsed: Date.now() });
+        persistSavedRooms(list);
+      }
+      function removeSavedRoom(code) {
+        persistSavedRooms(loadSavedRooms().filter(r => r.code !== code));
+        renderSavedRooms();
+      }
+      function saveSession() {
+        if (appState.mode === 'online' && appState.roomCode) {
+          upsertSavedRoom({
+            code: appState.roomCode,
+            label: appState.roomLabel || appState.roomCode,
+            pass: appState.roomPass || '',
+            myName: playerName(meIdx()),
+            myIdx: meIdx(),
+            count: appState.names.length
+          });
+        }
       }
       function clearSession() { try { localStorage.removeItem('gd_session'); } catch (e) {} }
       function randomCode() { const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let o = ''; for (let i = 0; i < 4; i++) o += c[Math.floor(Math.random() * c.length)]; return o; }
@@ -770,8 +895,8 @@
       }
 
       async function syncTasks() {
-        saveLocalTasks();
         if (appState.mode === 'online') await pushPatch({ tasks: appState.tasks });
+        else saveLocalTasks();
       }
 
       async function syncGameState(key, dataObj) {
@@ -809,9 +934,9 @@
           if (!force && data.updatedAt && data.updatedAt === appState.lastRev) return;
           appState.lastRev = data.updatedAt || Date.now();
 
-          if (Array.isArray(data.names)) appState.names = data.names;
+          if (data.label) appState.roomLabel = data.label;
+          if (Array.isArray(data.names)) appState.names = data.names.filter(Boolean);
           appState.tasks = Array.isArray(data.tasks) ? data.tasks : [];
-          saveLocalTasks();
 
           const prevInboxTs = appState.lastInboxTs;
           appState.pendingInbox = data.inbox || null;
@@ -827,7 +952,8 @@
             if (data.games && data.games[appState.activeDuel.gameKey]) {
               applyRemoteGame(appState.activeDuel.gameKey, data.games[appState.activeDuel.gameKey]);
             }
-            openDuelView(appState.activeDuel);
+            const ps = Array.isArray(appState.activeDuel.players) ? appState.activeDuel.players : [0, 1];
+            if (ps.includes(meIdx())) openDuelView(appState.activeDuel);
           }
 
           if (data.games) {
@@ -845,30 +971,47 @@
 
       // Lobby UI
       const myNameInput = document.getElementById('myNameInput');
-      const demoPartnerInput = document.getElementById('demoPartnerInput');
+      const roomNameInput = document.getElementById('roomNameInput');
+      const roomPassInput = document.getElementById('roomPassInput');
       try { const sn = localStorage.getItem('gd_my_name'); if (sn) myNameInput.value = sn; } catch (e) {}
       if (!HAS_FIREBASE) document.getElementById('fbMissingNote').classList.remove('panel-hidden');
 
-      // Check previous session to offer instant resume
-      try {
-        const s = JSON.parse(localStorage.getItem('gd_session') || 'null');
-        if (HAS_FIREBASE && s && s.code) {
-          document.getElementById('resumeBox').classList.remove('panel-hidden');
-          document.getElementById('resumeTitle').textContent = `Oda ${s.code} (${s.myName || ''})`;
-          document.getElementById('resumeSub').textContent = 'Kaldığın yerden devam et';
-          document.getElementById('resumeBtn').addEventListener('click', () => {
-            myNameInput.value = s.myName || '';
-            joinOnlineRoom(s.code, s.role);
+      function renderSavedRooms() {
+        const wrap = document.getElementById('savedRoomsWrap');
+        const listEl = document.getElementById('savedRoomsList');
+        const rooms = HAS_FIREBASE ? loadSavedRooms() : [];
+        if (!rooms.length) { wrap.classList.add('panel-hidden'); listEl.innerHTML = ''; return; }
+        wrap.classList.remove('panel-hidden');
+        listEl.innerHTML = '';
+        rooms.forEach(r => {
+          const row = document.createElement('div');
+          row.className = 'saved-room-item';
+          const meta = document.createElement('div');
+          meta.className = 'saved-room-meta';
+          meta.innerHTML = `<strong>${esc(r.label || r.code)}</strong><span>Adın: ${esc(r.myName || '-')}</span>`;
+          const enterBtn = document.createElement('button');
+          enterBtn.type = 'button'; enterBtn.className = 'btn btn-primary btn-sm'; enterBtn.textContent = 'Gir';
+          enterBtn.addEventListener('click', () => {
+            myNameInput.value = r.myName || myNameInput.value;
+            roomNameInput.value = r.label || r.code;
+            roomPassInput.value = r.pass || '';
+            joinOnlineRoom(r.code, r.pass || '', r.myName || '');
           });
-        }
-      } catch (e) {}
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button'; delBtn.className = 'saved-room-del'; delBtn.textContent = '×'; delBtn.title = 'Listeden kaldır';
+          delBtn.addEventListener('click', () => removeSavedRoom(r.code));
+          row.append(meta, enterBtn, delBtn);
+          listEl.appendChild(row);
+        });
+      }
+      renderSavedRooms();
 
       // Prefill ?oda=
       try {
         const auto = new URLSearchParams(window.location.search).get('oda');
         if (auto) {
-          document.getElementById('roomCodeInput').value = auto.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-          toast('Oda kodu hazır! Adını yazıp Odaya Katıl de.');
+          roomNameInput.value = auto;
+          toast('Oda adı hazır! Adını ve şifreni yazıp Odaya Katıl de.');
         }
       } catch (e) {}
 
@@ -879,84 +1022,107 @@
       }
 
       function updateConnUI() {
-        const b0 = document.getElementById('personaBtn0'), b1 = document.getElementById('personaBtn1');
-        b0.textContent = playerName(0); b1.textContent = playerName(1);
-        b0.classList.toggle('active', appState.localActor === 0);
-        b1.classList.toggle('active', appState.localActor === 1);
-        if (appState.mode === 'online') {
-          document.getElementById('localPersonaWrap').classList.add('panel-hidden');
-          document.getElementById('onlineShareWrap').classList.remove('panel-hidden');
-          document.getElementById('roomBadge').textContent = appState.roomCode;
-          document.getElementById('connText').textContent = `${playerName(0)} & ${playerName(1)} (Kalıcı)`;
-        } else {
-          document.getElementById('localPersonaWrap').classList.remove('panel-hidden');
-          document.getElementById('onlineShareWrap').classList.add('panel-hidden');
-          document.getElementById('connDot').className = 'dot';
-          document.getElementById('connText').textContent = 'Tek Cihaz:';
-        }
+        const chipsBar = document.getElementById('memberChipsBar');
+        document.getElementById('onlineShareWrap').classList.remove('panel-hidden');
+        document.getElementById('roomBadge').textContent = `${appState.names.length}/${MAX_PLAYERS}`;
+        document.getElementById('connText').textContent = `${appState.roomLabel || appState.roomCode} • Sen: ${playerName(meIdx())}`;
+        chipsBar.classList.remove('panel-hidden');
+        chipsBar.innerHTML = '';
+        appState.names.forEach((nm, i) => {
+          const c = document.createElement('span');
+          c.className = `member-chip ${badgeClassFor(i)}`;
+          c.textContent = i === meIdx() ? `${nm} (Sen)` : nm;
+          chipsBar.appendChild(c);
+        });
       }
 
       document.getElementById('createRoomBtn').addEventListener('click', async () => {
         if (!HAS_FIREBASE) { toast('Önce koda FIREBASE_DB_URL eklemelisin'); return; }
-        const name = (myNameInput.value || '').trim() || 'Seyfettin';
+        const name = (myNameInput.value || '').trim();
+        const rawLabel = (roomNameInput.value || '').trim();
+        const pass = (roomPassInput.value || '').trim();
+        const code = slugRoomId(rawLabel);
+        if (!name) { toast('Önce adını yaz'); myNameInput.focus(); return; }
+        if (code.length < 2) { toast('En az 2 karakterli bir oda adı yaz'); roomNameInput.focus(); return; }
+        if (!pass) { toast('Oda için bir şifre belirle'); roomPassInput.focus(); return; }
         try { localStorage.setItem('gd_my_name', name); } catch (e) {}
-        const code = randomCode();
-        appState.mode = 'online'; appState.role = 'host'; appState.roomCode = code;
-        appState.names = [name, 'Arkadaş']; appState.tasks = loadLocalTasks();
-        appState.activeDuel = null; appState.pendingInbox = null;
         try {
+          const existing = await fbGet(`rooms/${code}`);
+          if (existing) { toast('Bu oda adı zaten alınmış — şifreyle katılabilir veya başka ad seçebilirsin'); return; }
+          const freshGames = { bs: freshBsObj(0), pen: freshPenObj(0), rps: freshRpsObj(), c4: freshC4Obj(0), num: freshNumObj(0) };
+          appState.mode = 'online'; appState.myIdx = 0; appState.roomCode = code;
+          appState.roomLabel = rawLabel; appState.roomPass = pass;
+          appState.names = [name]; appState.tasks = [];
+          appState.activeDuel = null; appState.pendingInbox = null;
+          appState.lastRev = 0; appState.lastInboxTs = 0; appState.lastDuelTs = 0;
+          document.getElementById('stakeBanner').classList.add('panel-hidden');
+          document.getElementById('gameResultBar').classList.add('panel-hidden');
+          GAME_KEYS.forEach(k => applyRemoteGame(k, freshGames[k]));
           await fbPut(roomPath(), {
-            names: appState.names, tasks: appState.tasks, inbox: null, activeDuel: null,
-            games: { bs: freshBsObj(0), pen: freshPenObj(0), rps: freshRpsObj(), c4: freshC4Obj(0), num: freshNumObj(0) },
-            updatedAt: Date.now()
+            label: rawLabel, password: pass, names: appState.names, tasks: [], inbox: null, activeDuel: null,
+            games: freshGames, updatedAt: Date.now()
           });
-          saveSession(); enterMainApp(); startPolling(); sfx.success();
-          toast(`Kalıcı oda ${code} kuruldu!`);
+          saveSession(); showMainTab('tasks'); enterMainApp(); startPolling(); sfx.success();
+          toast(`"${rawLabel}" odası kuruldu!`);
         } catch (e) { toast('Firebase bağlantısı başarısız — kuralları/URL\'yi kontrol et'); }
       });
 
-      async function joinOnlineRoom(rawCode, roleOverride = 'guest') {
+      async function joinOnlineRoom(rawCode, passArg = null, nameArg = null) {
         if (!HAS_FIREBASE) { toast('Önce koda FIREBASE_DB_URL eklemelisin'); return; }
-        const code = (rawCode || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-        if (code.length < 3) { toast('Geçerli bir oda kodu girin'); return; }
-        const name = (myNameInput.value || '').trim() || 'Büşra';
+        const code = slugRoomId(rawCode);
+        const pass = passArg !== null ? String(passArg).trim() : (roomPassInput.value || '').trim();
+        const name = (nameArg !== null && String(nameArg).trim()) ? String(nameArg).trim() : (myNameInput.value || '').trim();
+        if (!name) { toast('Önce adını yaz'); myNameInput.focus(); return; }
+        if (code.length < 2) { toast('Geçerli bir oda adı yaz'); roomNameInput.focus(); return; }
         try { localStorage.setItem('gd_my_name', name); } catch (e) {}
         try {
           const data = await fbGet(`rooms/${code}`);
-          if (!data) { toast(`${code} odası bulunamadı`); return; }
+          if (!data) { toast('Bu isimde oda bulunamadı'); return; }
+          if (data.password && String(data.password) !== pass) {
+            sfx.fail(); toast('Oda şifresi yanlış!'); roomPassInput.focus(); return;
+          }
+          const norm = s => String(s || '').trim().toLocaleLowerCase('tr-TR');
+          const remoteNames = Array.isArray(data.names) ? data.names.filter(Boolean) : [];
+          let idx = remoteNames.findIndex(n => norm(n) === norm(name));
+          let updatedNames = [...remoteNames];
+          if (idx === -1) {
+            if (updatedNames.length >= MAX_PLAYERS) {
+              sfx.fail(); toast(`Bu oda dolu (maksimum ${MAX_PLAYERS} kişi)`); return;
+            }
+            idx = updatedNames.length;
+            updatedNames.push(name);
+            await fbPatch(`rooms/${code}`, { names: updatedNames, updatedAt: Date.now() });
+          }
           appState.mode = 'online'; appState.roomCode = code;
-          appState.role = roleOverride;
-          appState.names = Array.isArray(data.names) ? data.names : ['1. Oyuncu', '2. Oyuncu'];
-          appState.names[meIdx()] = name;
-          await fbPatch(`rooms/${code}`, { names: appState.names, updatedAt: Date.now() });
-          saveSession(); enterMainApp(); await pullRoom(true); startPolling(); sfx.success();
-          toast(`${code} odasına katıldın!`);
+          appState.roomLabel = data.label || rawCode || code;
+          appState.roomPass = pass;
+          appState.myIdx = idx;
+          appState.names = updatedNames;
+          appState.lastRev = 0; appState.lastInboxTs = 0; appState.lastDuelTs = 0;
+          saveSession(); showMainTab('tasks'); enterMainApp(); await pullRoom(true); startPolling(); sfx.success();
+          toast(`${appState.roomLabel} odasına "${name}" olarak katıldın!`);
         } catch (e) { toast('Odaya bağlanılamadı'); }
       }
 
-      document.getElementById('joinRoomBtn').addEventListener('click', () => joinOnlineRoom(document.getElementById('roomCodeInput').value, 'guest'));
+      document.getElementById('joinRoomBtn').addEventListener('click', () => joinOnlineRoom(roomNameInput.value));
       document.getElementById('refreshBtn').addEventListener('click', () => { sfx.click(); pullRoom(true); toast('Güncellendi'); });
-      document.getElementById('startLocalBtn').addEventListener('click', () => {
-        sfx.click(); stopPolling();
-        const n1 = (myNameInput.value || '').trim() || 'Seyfettin';
-        const n2 = (demoPartnerInput.value || '').trim() || 'Büşra';
-        try { localStorage.setItem('gd_my_name', n1); } catch (e) {}
-        appState.mode = 'local'; appState.names = [n1, n2]; appState.localActor = 0; appState.tasks = loadLocalTasks();
-        enterMainApp();
-      });
-      document.getElementById('personaBtn0').addEventListener('click', () => { sfx.click(); appState.localActor = 0; updateConnUI(); renderTasks(); renderInbox(); });
-      document.getElementById('personaBtn1').addEventListener('click', () => { sfx.click(); appState.localActor = 1; updateConnUI(); renderTasks(); renderInbox(); });
       document.getElementById('copyLinkBtn').addEventListener('click', () => {
         const base = window.location.href.split('?')[0].split('#')[0];
-        const url = `${base}?oda=${encodeURIComponent(appState.roomCode)}`;
-        const ok = () => toast('Kalıcı oda linki kopyalandı!');
+        const url = `${base}?oda=${encodeURIComponent(appState.roomLabel || appState.roomCode)}`;
+        const ok = () => toast('Oda linki kopyalandı! (Şifreyi ayrıca paylaş)');
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(ok).catch(() => { const t = document.createElement('textarea'); t.value = url; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch (e) {} document.body.removeChild(t); ok(); });
         else { const t = document.createElement('textarea'); t.value = url; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch (e) {} document.body.removeChild(t); ok(); }
       });
       document.getElementById('leaveRoomBtn').addEventListener('click', () => {
-        stopPolling(); clearSession(); appState.mode = 'lobby';
+        stopPolling();
+        appState.mode = 'lobby'; appState.roomCode = ''; appState.roomLabel = ''; appState.roomPass = ''; appState.tasks = [];
+        appState.activeDuel = null; appState.pendingInbox = null;
+        appState.lastRev = 0; appState.lastInboxTs = 0; appState.lastDuelTs = 0;
+        document.getElementById('stakeBanner').classList.add('panel-hidden');
+        document.getElementById('gameResultBar').classList.add('panel-hidden');
         document.getElementById('mainApp').classList.add('panel-hidden');
         document.getElementById('lobbyView').classList.remove('panel-hidden');
+        renderSavedRooms();
       });
 
       // Tabs & Task List
@@ -990,14 +1156,41 @@
         listEl.innerHTML = '';
         if (!items.length) { listEl.innerHTML = '<div class="empty-state">Bu filtrede görev yok. Yukarıdan ekleyebilirsin!</div>'; return; }
         items.forEach(t => {
+          if (!Array.isArray(t.subtasks)) t.subtasks = [];
+          const wrap = document.createElement('div');
+          wrap.className = 'task-card-wrap' + (t.done ? ' done' : '');
           const row = document.createElement('div'); row.className = 'task-item' + (t.done ? ' done' : '');
           const chk = document.createElement('button'); chk.type = 'button'; chk.className = 'task-check' + (t.done ? ' checked' : ''); chk.innerHTML = t.done ? '✓' : '';
           chk.addEventListener('click', (e) => { e.stopPropagation(); t.done = !t.done; t.done ? sfx.success() : sfx.click(); syncTasks(); renderTasks(); });
           const due = formatDue(t.due);
-          const badge = t.assignee === null ? `<span class="badge badge-free">Boşta</span>` : `<span class="badge ${t.assignee === 0 ? 'badge-p1' : 'badge-p2'}">${esc(playerName(t.assignee))}</span>`;
+          const badge = t.assignee === null ? `<span class="badge badge-free">Boşta</span>` : `<span class="badge ${badgeClassFor(t.assignee)}">${esc(playerName(t.assignee))}</span>`;
+          const subDone = t.subtasks.filter(s => s.done).length;
+          const subChip = t.subtasks.length ? `<span class="badge badge-sub">✓ ${subDone}/${t.subtasks.length}</span>` : '';
           const body = document.createElement('div'); body.className = 'task-body';
-          body.innerHTML = `<div class="task-title">${esc(t.title)}</div><div class="task-meta">${badge}<span class="badge ${due.overdue && !t.done ? 'badge-overdue' : 'badge-due'}">⏰ ${due.text}</span></div>`;
-          row.appendChild(chk); row.appendChild(body); row.addEventListener('click', () => openTaskModal(t.id)); listEl.appendChild(row);
+          body.innerHTML = `<div class="task-title">${esc(t.title)}</div><div class="task-meta">${badge}<span class="badge ${due.overdue && !t.done ? 'badge-overdue' : 'badge-due'}">⏰ ${due.text}</span>${subChip}</div>`;
+          row.appendChild(chk); row.appendChild(body); row.addEventListener('click', () => openTaskModal(t.id));
+          wrap.appendChild(row);
+          if (t.subtasks.length) {
+            const subWrap = document.createElement('div');
+            subWrap.className = 'subtask-list';
+            t.subtasks.forEach(s => {
+              const sRow = document.createElement('div');
+              sRow.className = 'subtask-row' + (s.done ? ' done' : '');
+              const sChk = document.createElement('button');
+              sChk.type = 'button';
+              sChk.className = 'subtask-chk' + (s.done ? ' checked' : '');
+              sChk.textContent = s.done ? '✓' : '';
+              sChk.addEventListener('click', (e) => {
+                e.stopPropagation(); s.done = !s.done; s.done ? sfx.success() : sfx.click(); syncTasks(); renderTasks();
+              });
+              const sTxt = document.createElement('span');
+              sTxt.textContent = s.text;
+              sRow.append(sChk, sTxt);
+              subWrap.appendChild(sRow);
+            });
+            wrap.appendChild(subWrap);
+          }
+          listEl.appendChild(wrap);
         });
       }
 
@@ -1005,7 +1198,7 @@
         e.preventDefault();
         const te = document.getElementById('taskTitleInput'), de = document.getElementById('taskDueInput');
         const title = (te.value || '').trim(); if (!title) return;
-        appState.tasks.unshift({ id: 't' + Date.now() + Math.floor(Math.random() * 999), title, due: de.value || defaultDue(6), assignee: null, done: false });
+        appState.tasks.unshift({ id: 't' + Date.now() + Math.floor(Math.random() * 999), title, due: de.value || defaultDue(6), assignee: null, done: false, subtasks: [] });
         te.value = ''; sfx.success(); syncTasks(); renderTasks();
       });
       document.querySelectorAll('[data-filter]').forEach(btn => btn.addEventListener('click', () => {
@@ -1032,10 +1225,65 @@
         appState.selectedTaskId = id; sfx.click();
         document.getElementById('modalTaskTitle').textContent = t.title;
         document.getElementById('modalTaskMeta').textContent = `${formatDue(t.due).text} • ${t.assignee === null ? 'Boşta' : 'Şu an: ' + playerName(t.assignee)}`;
+        const others = appState.names.map((nm, i) => ({ nm, i })).filter(x => x.i !== meIdx());
+        const targetWrap = document.getElementById('modalTargetWrap');
+        const targetSel = document.getElementById('modalTargetSelect');
+        const soloNote = document.getElementById('modalSoloNote');
+        const propBtn = document.getElementById('actProposeBtn');
+        const duelBtn = document.getElementById('actDuelBtn');
+        targetSel.innerHTML = '';
+        if (others.length === 0) {
+          targetWrap.classList.add('panel-hidden');
+          soloNote.classList.remove('panel-hidden');
+          propBtn.disabled = true; duelBtn.disabled = true;
+        } else {
+          soloNote.classList.add('panel-hidden');
+          propBtn.disabled = false; duelBtn.disabled = false;
+          others.forEach(o => {
+            const opt = document.createElement('option');
+            opt.value = String(o.i); opt.textContent = o.nm;
+            targetSel.appendChild(opt);
+          });
+          targetWrap.classList.toggle('panel-hidden', others.length < 2);
+          propBtn.textContent = others.length === 1 ? `${others[0].nm} Kişisine Öner` : 'Seçili Kişiye Öner';
+        }
+        renderModalSubtasks(t);
         document.getElementById('modalActionsMain').classList.remove('panel-hidden');
         document.getElementById('modalDuelPick').classList.add('panel-hidden');
         taskModal.classList.remove('panel-hidden');
       }
+      function renderModalSubtasks(t) {
+        if (!Array.isArray(t.subtasks)) t.subtasks = [];
+        const listEl = document.getElementById('modalSubtaskList');
+        listEl.innerHTML = '';
+        if (!t.subtasks.length) {
+          listEl.innerHTML = '<div style="font-size:12px;color:#94a3b8;">Henüz alt madde yok.</div>';
+          return;
+        }
+        t.subtasks.forEach(s => {
+          const r = document.createElement('div');
+          r.className = 'modal-sub-row' + (s.done ? ' done' : '');
+          const c = document.createElement('button');
+          c.type = 'button'; c.className = 'subtask-chk' + (s.done ? ' checked' : ''); c.textContent = s.done ? '✓' : '';
+          c.addEventListener('click', () => { s.done = !s.done; s.done ? sfx.success() : sfx.click(); syncTasks(); renderTasks(); renderModalSubtasks(t); });
+          const tx = document.createElement('span'); tx.textContent = s.text;
+          const del = document.createElement('button');
+          del.type = 'button'; del.className = 'modal-sub-del'; del.textContent = '×';
+          del.addEventListener('click', () => { t.subtasks = t.subtasks.filter(x => x.id !== s.id); sfx.click(); syncTasks(); renderTasks(); renderModalSubtasks(t); });
+          r.append(c, tx, del);
+          listEl.appendChild(r);
+        });
+      }
+      function addModalSubtask() {
+        const t = appState.tasks.find(x => x.id === appState.selectedTaskId); if (!t) return;
+        const inp = document.getElementById('modalSubtaskInput');
+        const txt = (inp.value || '').trim(); if (!txt) return;
+        if (!Array.isArray(t.subtasks)) t.subtasks = [];
+        t.subtasks.push({ id: 's' + Date.now() + Math.floor(Math.random() * 999), text: txt, done: false });
+        inp.value = ''; sfx.success(); syncTasks(); renderTasks(); renderModalSubtasks(t);
+      }
+      document.getElementById('modalSubtaskAddBtn').addEventListener('click', addModalSubtask);
+      document.getElementById('modalSubtaskInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addModalSubtask(); } });
       function closeTaskModal() { taskModal.classList.add('panel-hidden'); appState.selectedTaskId = null; }
       document.getElementById('modalCloseBtn').addEventListener('click', closeTaskModal);
       taskModal.addEventListener('click', e => { if (e.target === taskModal) closeTaskModal(); });
@@ -1068,6 +1316,7 @@
         const ch = btn.dataset.duelPick, isRand = ch === 'random';
         const gameKey = isRand ? GAME_KEYS[Math.floor(Math.random() * GAME_KEYS.length)] : ch;
         const from = meIdx(), to = otherIdx();
+        if (from === to) { toast('Önce odada başka bir kişi olmalı'); return; }
         const item = { kind: 'challenge', taskId: t.id, taskTitle: t.title, gameKey, isRandom: isRand, fromIdx: from, toIdx: to, starterIdx: isRand ? from : to, ts: Date.now() };
         appState.pendingInbox = item;
         if (appState.mode === 'online') { await pushPatch({ inbox: item }); toast(`${playerName(to)} için oyun talebi kaydedildi!`); }
@@ -1097,9 +1346,11 @@
           if (appState.mode === 'online') await pushPatch({ inbox: null, tasks: appState.tasks }); else saveLocalTasks();
           sfx.success(); renderTasks(); toast('Görev kabul edildi!');
         } else {
-          const duel = { taskId: item.taskId, taskTitle: item.taskTitle, gameKey: item.gameKey, starterIdx: item.starterIdx, finished: false, ts: Date.now() };
+          const players = [item.fromIdx, item.toIdx];
+          const starterSeat = item.starterIdx === item.fromIdx ? 0 : 1;
+          const duel = { taskId: item.taskId, taskTitle: item.taskTitle, gameKey: item.gameKey, players, starterIdx: item.starterIdx, starterSeat, finished: false, ts: Date.now() };
           appState.activeDuel = duel; appState.lastDuelTs = duel.ts;
-          const fresh = freshGameObj(item.gameKey, item.starterIdx);
+          const fresh = freshGameObj(item.gameKey, starterSeat);
           applyRemoteGame(item.gameKey, fresh);
           if (appState.mode === 'online') {
             await pushPatch({ inbox: null, activeDuel: duel, [`games/${item.gameKey}`]: fresh });
@@ -1124,26 +1375,34 @@
       }));
       function openDuelView(duel) {
         document.getElementById('stakeBanner').classList.remove('panel-hidden');
-        document.getElementById('stakeText').textContent = `🎯 "${duel.taskTitle}" • Kaybeden yapar!`;
+        const ps = Array.isArray(duel.players) ? duel.players : [0, 1];
+        const isSpec = appState.mode === 'online' && !ps.includes(meIdx());
+        document.getElementById('stakeText').textContent = isSpec
+          ? `👀 ${playerName(ps[0])} vs ${playerName(ps[1])} — "${duel.taskTitle}" (İzleyici modu)`
+          : `🎯 ${playerName(ps[0])} vs ${playerName(ps[1])} — "${duel.taskTitle}" • Kaybeden yapar!`;
         document.getElementById('gameTabsBar').classList.add('panel-hidden');
         document.getElementById('gameResultBar').classList.toggle('panel-hidden', !duel.finished);
         selectGameView(duel.gameKey);
         showMainTab('games');
         renderActiveDuelBar();
       }
-      function finishGameWithWinner(winnerIdx) {
-        const duel = appState.activeDuel, loserIdx = 1 - winnerIdx;
-        (appState.mode === 'online' ? winnerIdx === meIdx() : true) ? sfx.applause() : sfx.fail();
+      function finishGameWithWinner(winnerSeat) {
+        const duel = appState.activeDuel;
+        const [p0, p1] = duelPlayers();
+        const winnerRoomIdx = winnerSeat === 0 ? p0 : p1;
+        const loserRoomIdx = winnerSeat === 0 ? p1 : p0;
+        (appState.mode === 'online' ? winnerRoomIdx === meIdx() : true) ? sfx.applause() : sfx.fail();
         if (duel && !duel.finished) {
           duel.finished = true;
           const t = appState.tasks.find(x => x.id === duel.taskId);
-          if (t) t.assignee = loserIdx;
-          saveLocalTasks(); renderTasks();
-          document.getElementById('stakeText').textContent = `🏁 ${playerName(winnerIdx)} kazandı! "${duel.taskTitle}" → ${playerName(loserIdx)}`;
+          if (t) t.assignee = loserRoomIdx;
+          if (appState.mode === 'local') saveLocalTasks();
+          renderTasks();
+          document.getElementById('stakeText').textContent = `🏁 ${playerName(winnerRoomIdx)} kazandı! "${duel.taskTitle}" → ${playerName(loserRoomIdx)}`;
           document.getElementById('gameResultBar').classList.remove('panel-hidden');
           renderActiveDuelBar();
           if (appState.mode === 'online') pushPatch({ tasks: appState.tasks, activeDuel: duel });
-          toast(`Kaybeden: ${playerName(loserIdx)} → Görev atandı!`);
+          toast(`Kaybeden: ${playerName(loserRoomIdx)} → Görev atandı!`);
         }
       }
       function backToTasks() {
@@ -1225,35 +1484,35 @@
           document.getElementById('bsBoards').classList.remove('battle-layout');
           document.getElementById('bsTargetSection').classList.add('panel-hidden');
           document.getElementById('bsOwnWrap').classList.remove('mini');
-          const pIdx = appState.mode === 'online' ? meIdx() : (bs.ready[0] ? 1 : 0);
-          document.getElementById('bsOwnTitle').textContent = `${playerName(pIdx)} Filosu`;
+          const pIdx = appState.mode === 'online' ? Math.max(0, gameMySeat()) : (bs.ready[0] ? 1 : 0);
+          document.getElementById('bsOwnTitle').textContent = `${gamePlayerName(pIdx)} Filosu`;
           document.getElementById('bsShuffleBtn').disabled = appState.mode === 'online' && bs.ready[pIdx];
           document.getElementById('bsStartBtn').disabled = appState.mode === 'online' && bs.ready[pIdx];
           document.getElementById('bsStartBtn').textContent = bs.ready[pIdx] ? 'Rakip Bekleniyor...' : 'Hazırım';
           renderBsPips(document.getElementById('bsOwnPips'), bs.players[pIdx].ships);
           renderBsShips(document.getElementById('bsOwnShips'), bs.players[pIdx], true);
           renderBsCells(document.getElementById('bsOwnGrid'), bs.players[pIdx], false, null);
-          setBsSt(bs.ready[pIdx] ? 'Diğer oyuncunun hazır olması bekleniyor...' : `${playerName(pIdx)} — Filonu karıştırıp onayla`);
+          setBsSt(bs.ready[pIdx] ? 'Diğer oyuncunun hazır olması bekleniyor...' : `${gamePlayerName(pIdx)} — Filonu karıştırıp onayla`);
           return;
         }
         document.getElementById('bsBoards').classList.add('battle-layout');
         document.getElementById('bsTargetSection').classList.remove('panel-hidden');
         document.getElementById('bsOwnWrap').classList.add('mini');
-        const viewer = appState.mode === 'online' ? meIdx() : bs.turn, enemy = 1 - viewer;
-        document.getElementById('bsTargetTitle').textContent = `${playerName(enemy)} Suları`;
-        document.getElementById('bsOwnTitle').textContent = `${playerName(viewer)} Filosu`;
+        const viewer = appState.mode === 'online' ? Math.max(0, gameMySeat()) : bs.turn, enemy = 1 - viewer;
+        document.getElementById('bsTargetTitle').textContent = `${gamePlayerName(enemy)} Suları`;
+        document.getElementById('bsOwnTitle').textContent = `${gamePlayerName(viewer)} Filosu`;
         renderBsPips(document.getElementById('bsTargetPips'), bs.players[enemy].ships);
         renderBsPips(document.getElementById('bsOwnPips'), bs.players[viewer].ships);
-        const can = bs.phase === 'battle' && (appState.mode === 'online' ? bs.turn === meIdx() : true);
+        const can = bs.phase === 'battle' && (appState.mode === 'online' ? bs.turn === gameMySeat() : true);
         renderBsShips(document.getElementById('bsTargetShips'), bs.players[enemy], bs.phase === 'over');
         renderBsCells(document.getElementById('bsTargetGrid'), bs.players[enemy], can, i => fireBs(enemy, i));
         renderBsShips(document.getElementById('bsOwnShips'), bs.players[viewer], true);
         renderBsCells(document.getElementById('bsOwnGrid'), bs.players[viewer], false, null);
-        if (bs.phase === 'over') setBsSt(`${playerName(bs.turn)} Kazandı!`, 'win');
-        else setBsSt(`Sıra: ${playerName(bs.turn)}`, bs.turn === 0 ? 'p1' : 'p2');
+        if (bs.phase === 'over') setBsSt(`${gamePlayerName(bs.turn)} Kazandı!`, 'win');
+        else setBsSt(`Sıra: ${gamePlayerName(bs.turn)}`, bs.turn === 0 ? 'p1' : 'p2');
       }
       function fireBs(tIdx, cIdx) {
-        if (bs.phase !== 'battle' || (appState.mode === 'online' && bs.turn !== meIdx())) return;
+        if (bs.phase !== 'battle' || (appState.mode === 'online' && bs.turn !== gameMySeat())) return;
         const target = bs.players[tIdx], cell = target.board[cIdx]; if (cell.shot) return;
         cell.shot = true; let hit = false;
         if (cell.shipId !== -1) { hit = true; const s = target.ships[cell.shipId]; s.hits++; if (s.hits === s.len) { s.sunk = true; sfx.success(); } else sfx.hit(); } else sfx.miss();
@@ -1261,13 +1520,13 @@
         if (!hit) bs.turn = 1 - bs.turn;
         renderBs(); syncGameState('bs', bs);
         if (!hit && appState.mode === 'local') {
-          setTimeout(() => { document.getElementById('bsArea').classList.add('panel-hidden'); document.getElementById('bsPrivacy').classList.remove('panel-hidden'); document.getElementById('bsPrivacyTitle').textContent = `Sıra: ${playerName(bs.turn)}`; bsPrivFn = renderBs; }, 500);
+          setTimeout(() => { document.getElementById('bsArea').classList.add('panel-hidden'); document.getElementById('bsPrivacy').classList.remove('panel-hidden'); document.getElementById('bsPrivacyTitle').textContent = `Sıra: ${gamePlayerName(bs.turn)}`; bsPrivFn = renderBs; }, 500);
         }
       }
       document.getElementById('bsPrivacyBtn').addEventListener('click', () => { sfx.click(); document.getElementById('bsPrivacy').classList.add('panel-hidden'); document.getElementById('bsArea').classList.remove('panel-hidden'); if (bsPrivFn) { const f = bsPrivFn; bsPrivFn = null; f(); } });
-      document.getElementById('bsShuffleBtn').addEventListener('click', () => { sfx.click(); const p = appState.mode === 'online' ? meIdx() : (bs.ready[0] ? 1 : 0); bs.players[p] = genFleet(); renderBs(); });
+      document.getElementById('bsShuffleBtn').addEventListener('click', () => { sfx.click(); const p = appState.mode === 'online' ? gameMySeat() : (bs.ready[0] ? 1 : 0); if (p < 0) return; bs.players[p] = genFleet(); renderBs(); });
       document.getElementById('bsStartBtn').addEventListener('click', () => {
-        sfx.click(); const p = appState.mode === 'online' ? meIdx() : (bs.ready[0] ? 1 : 0);
+        sfx.click(); const p = appState.mode === 'online' ? gameMySeat() : (bs.ready[0] ? 1 : 0); if (p < 0) return;
         bs.ready[p] = true;
         if (bs.ready[0] && bs.ready[1]) { bs.phase = 'battle'; bs.turn = bs.starter; }
         renderBs(); syncGameState('bs', bs);
@@ -1279,8 +1538,8 @@
       function renderPen() {
         if (!Array.isArray(pen.shots)) pen.shots = [[], []];
         if (!Array.isArray(pen.picks)) pen.picks = [null, null];
-        document.getElementById('penName0').textContent = playerName(0);
-        document.getElementById('penName1').textContent = playerName(1);
+        document.getElementById('penName0').textContent = gamePlayerName(0);
+        document.getElementById('penName1').textContent = gamePlayerName(1);
         document.getElementById('penScore0').textContent = pen.scores[0];
         document.getElementById('penScore1').textContent = pen.scores[1];
         [0, 1].forEach(idx => {
@@ -1288,15 +1547,15 @@
           const lst = pen.shots[idx] || [];
           for (let i = 0; i < Math.max(5, lst.length); i++) { const d = document.createElement('span'); d.className = 'pen-dot' + (lst[i] === 'G' ? ' goal' : (lst[i] === 'S' ? ' save' : '')); el.appendChild(d); }
         });
-        const slot = appState.mode === 'online' ? (meIdx() === pen.shooter ? 0 : 1) : (pen.picks[0] === null ? 0 : 1);
+        const slot = appState.mode === 'online' ? (gameMySeat() === pen.shooter ? 0 : 1) : (pen.picks[0] === null ? 0 : 1);
         document.querySelectorAll('[data-pen-zone]').forEach(b => {
           b.disabled = pen.over || penAnim || (appState.mode === 'online' && pen.picks[slot] !== null);
           b.classList.toggle('selected', appState.mode === 'online' && pen.picks[slot] === Number(b.dataset.penZone));
         });
         const st = document.getElementById('penStatus');
-        if (pen.over) { const w = pen.scores[0] > pen.scores[1] ? 0 : 1; st.textContent = `${playerName(w)} Kazandı!`; st.className = 'status-bar win'; }
+        if (pen.over) { const w = pen.scores[0] > pen.scores[1] ? 0 : 1; st.textContent = `${gamePlayerName(w)} Kazandı!`; st.className = 'status-bar win'; }
         else if (appState.mode === 'online') { st.textContent = pen.picks[slot] !== null ? 'Diğer oyuncu bekleniyor...' : (slot === 0 ? 'ŞUTÖR SENSİN — Köşe seç!' : 'KALECİ SENSİN — Köşe seç!'); st.className = 'status-bar ' + (slot === 0 ? 'p1' : 'p2'); }
-        else { st.textContent = slot === 0 ? `${playerName(pen.shooter)} ŞUT ÇEKİYOR` : `${playerName(1 - pen.shooter)} KALECİ — Köşe seç`; st.className = 'status-bar ' + (slot === 0 ? 'p1' : 'p2'); }
+        else { st.textContent = slot === 0 ? `${gamePlayerName(pen.shooter)} ŞUT ÇEKİYOR` : `${gamePlayerName(1 - pen.shooter)} KALECİ — Köşe seç`; st.className = 'status-bar ' + (slot === 0 ? 'p1' : 'p2'); }
       }
       function checkPenWin() {
         const [s0, s1] = pen.scores, n0 = (pen.shots[0] || []).length, n1 = (pen.shots[1] || []).length;
@@ -1327,12 +1586,12 @@
         if (pen.over || penAnim) return;
         const z = Number(btn.dataset.penZone); sfx.click();
         if (appState.mode === 'online') {
-          const slot = meIdx() === pen.shooter ? 0 : 1; if (pen.picks[slot] !== null) return;
+          if (gameMySeat() < 0) return; const slot = gameMySeat() === pen.shooter ? 0 : 1; if (pen.picks[slot] !== null) return;
           pen.picks[slot] = z;
           if (pen.picks[0] !== null && pen.picks[1] !== null) resolvePen(pen.picks[0], pen.picks[1]);
           else { renderPen(); syncGameState('pen', pen); }
         } else {
-          if (pen.picks[0] === null) { pen.picks[0] = z; document.getElementById('penArea').classList.add('panel-hidden'); document.getElementById('penPrivacy').classList.remove('panel-hidden'); document.getElementById('penPrivacyTitle').textContent = `Kaleci: ${playerName(1 - pen.shooter)}`; }
+          if (pen.picks[0] === null) { pen.picks[0] = z; document.getElementById('penArea').classList.add('panel-hidden'); document.getElementById('penPrivacy').classList.remove('panel-hidden'); document.getElementById('penPrivacyTitle').textContent = `Kaleci: ${gamePlayerName(1 - pen.shooter)}`; }
           else { pen.picks[1] = z; resolvePen(pen.picks[0], pen.picks[1]); }
         }
       }));
@@ -1353,36 +1612,36 @@
       function renderRps() {
         if (!Array.isArray(rps.picks)) rps.picks = [null, null];
         if (!Array.isArray(rps.rev)) rps.rev = [null, null];
-        document.getElementById('rpsName0').textContent = playerName(0);
-        document.getElementById('rpsName1').textContent = playerName(1);
+        document.getElementById('rpsName0').textContent = gamePlayerName(0);
+        document.getElementById('rpsName1').textContent = gamePlayerName(1);
         [0, 1].forEach(i => {
           const pe = document.getElementById('rpsPips' + i); pe.innerHTML = '';
           for (let k = 0; k < 3; k++) { const s = document.createElement('span'); s.className = 'rps-pip' + (k < rps.scores[i] ? ` on-p${i + 1}` : ''); pe.appendChild(s); }
           const ce = document.getElementById('rpsCard' + i); ce.innerHTML = rps.rev[i] ? RPS_SVG[rps.rev[i]] : RPS_SVG.hidden; ce.className = 'rps-card-show' + (rps.winSide === i ? ' win' : '');
         });
-        const my = meIdx();
+        const my = gameMySeat();
         document.querySelectorAll('[data-rps-pick]').forEach(b => {
           b.disabled = rps.over || rps.rev[0] !== null || (appState.mode === 'online' && rps.picks[my] !== null);
           b.classList.toggle('picked', appState.mode === 'online' && rps.picks[my] === b.dataset.rpsPick);
         });
         document.getElementById('rpsNextBtn').classList.toggle('panel-hidden', rps.over || rps.rev[0] === null);
         const st = document.getElementById('rpsStatus');
-        if (rps.over) { const w = rps.scores[0] >= 3 ? 0 : 1; st.textContent = `${playerName(w)} Seriyi Kazandı!`; st.className = 'status-bar win'; }
-        else if (rps.rev[0] !== null) { st.textContent = rps.winSide === -1 ? 'Berabere!' : `${playerName(rps.winSide)} bu eli aldı!`; st.className = 'status-bar ' + (rps.winSide === 0 ? 'p1' : (rps.winSide === 1 ? 'p2' : '')); }
+        if (rps.over) { const w = rps.scores[0] >= 3 ? 0 : 1; st.textContent = `${gamePlayerName(w)} Seriyi Kazandı!`; st.className = 'status-bar win'; }
+        else if (rps.rev[0] !== null) { st.textContent = rps.winSide === -1 ? 'Berabere!' : `${gamePlayerName(rps.winSide)} bu eli aldı!`; st.className = 'status-bar ' + (rps.winSide === 0 ? 'p1' : (rps.winSide === 1 ? 'p2' : '')); }
         else st.textContent = (appState.mode === 'online' && rps.picks[my]) ? 'Rakip bekleniyor...' : 'Hamleni seç! (İlk 3 alır)';
       }
       function rpsWin(a, b) { if (a === b) return -1; return ((a === 'rock' && b === 'scissors') || (a === 'paper' && b === 'rock') || (a === 'scissors' && b === 'paper')) ? 0 : 1; }
       function resolveRps(a, b) {
         rps.rev = [a, b]; const w = rpsWin(a, b); rps.winSide = w;
         if (w === -1) sfx.draw();
-        else { rps.scores[w]++; if (rps.scores[w] >= 3) { rps.over = true; renderRps(); syncGameState('rps', rps); finishGameWithWinner(w); return; } (appState.mode === 'online' ? w === meIdx() : true) ? sfx.success() : sfx.fail(); }
+        else { rps.scores[w]++; if (rps.scores[w] >= 3) { rps.over = true; renderRps(); syncGameState('rps', rps); finishGameWithWinner(w); return; } (appState.mode === 'online' ? w === gameMySeat() : true) ? sfx.success() : sfx.fail(); }
         renderRps(); syncGameState('rps', rps);
       }
       document.querySelectorAll('[data-rps-pick]').forEach(btn => btn.addEventListener('click', () => {
         if (rps.over || rps.rev[0] !== null) return;
         const ch = btn.dataset.rpsPick; sfx.click();
         if (appState.mode === 'online') {
-          const my = meIdx(); if (rps.picks[my] !== null) return;
+          const my = gameMySeat(); if (my < 0 || rps.picks[my] !== null) return;
           rps.picks[my] = ch;
           if (rps.picks[0] && rps.picks[1]) resolveRps(rps.picks[0], rps.picks[1]);
           else { renderRps(); syncGameState('rps', rps); }
@@ -1408,7 +1667,7 @@
       }
       function renderC4() {
         if (!Array.isArray(c4.winCells)) c4.winCells = [];
-        const lock = c4.over || (appState.mode === 'online' && c4.turn !== meIdx());
+        const lock = c4.over || (appState.mode === 'online' && c4.turn !== gameMySeat());
         const arr = document.getElementById('c4Arrows'); arr.innerHTML = '';
         for (let c = 0; c < 6; c++) { const b = document.createElement('button'); b.type = 'button'; b.className = 'c4-col-btn'; b.textContent = '▼'; b.disabled = lock || c4Row(c) === -1; b.addEventListener('click', () => dropC4(c)); arr.appendChild(b); }
         const bd = document.getElementById('c4Board'); bd.innerHTML = '';
@@ -1419,11 +1678,11 @@
           cell.disabled = lock || c4Row(c) === -1; cell.addEventListener('click', () => dropC4(c)); bd.appendChild(cell);
         }
         const st = document.getElementById('c4Status');
-        st.textContent = c4.over ? `${playerName(c4.turn)} Kazandı!` : `Sıra: ${playerName(c4.turn)}`;
+        st.textContent = c4.over ? `${gamePlayerName(c4.turn)} Kazandı!` : `Sıra: ${gamePlayerName(c4.turn)}`;
         st.className = 'status-bar ' + (c4.over ? 'win' : (c4.turn === 0 ? 'p1' : 'p2'));
       }
       function dropC4(col) {
-        if (c4.over || (appState.mode === 'online' && c4.turn !== meIdx())) return;
+        if (c4.over || (appState.mode === 'online' && c4.turn !== gameMySeat())) return;
         const r = c4Row(col); if (r === -1) return;
         const p = c4.turn; c4.board[r][col] = p; sfx.drop();
         const w = c4WinCheck(p);
@@ -1450,19 +1709,19 @@
           clue.className = 'num-clue-box ' + last.dir;
           clue.textContent = last.dir === 'exact' ? `🎯 Doğru Sayı: ${last.val}!` : (last.dir === 'up' ? `⬆️ ${last.val}'den BÜYÜK (${num.min}–${num.max})` : `⬇️ ${last.val}'den KÜÇÜK (${num.min}–${num.max})`);
         } else { mk.classList.add('panel-hidden'); clue.className = 'num-clue-box'; clue.textContent = 'İlk tahmini yap (1–50)'; }
-        const lock = num.over || (appState.mode === 'online' && num.turn !== meIdx());
+        const lock = num.over || (appState.mode === 'online' && num.turn !== gameMySeat());
         ['numInput', 'numGuessBtn', 'numMinus5', 'numMinus1', 'numPlus1', 'numPlus5'].forEach(id => document.getElementById(id).disabled = lock);
         const hEl = document.getElementById('numHistory'); hEl.innerHTML = '';
         num.history.slice().reverse().forEach(h => {
           const s = document.createElement('span'); s.className = 'num-chip ' + (h.dir === 'exact' ? 'win' : (h.p === 0 ? 'p1' : 'p2'));
-          s.textContent = `${playerName(h.p)}: ${h.val} ${h.dir === 'up' ? '⬆️' : (h.dir === 'down' ? '⬇️' : '🎯')}`; hEl.appendChild(s);
+          s.textContent = `${gamePlayerName(h.p)}: ${h.val} ${h.dir === 'up' ? '⬆️' : (h.dir === 'down' ? '⬇️' : '🎯')}`; hEl.appendChild(s);
         });
         const st = document.getElementById('numStatus');
-        st.textContent = num.over ? `${playerName(num.turn)} bildi!` : `Sıra: ${playerName(num.turn)}`;
+        st.textContent = num.over ? `${gamePlayerName(num.turn)} bildi!` : `Sıra: ${gamePlayerName(num.turn)}`;
         st.className = 'status-bar ' + (num.over ? 'win' : (num.turn === 0 ? 'p1' : 'p2'));
       }
       function submitNum(raw) {
-        if (num.over || (appState.mode === 'online' && num.turn !== meIdx())) return;
+        if (num.over || (appState.mode === 'online' && num.turn !== gameMySeat())) return;
         let val = parseInt(raw, 10); if (isNaN(val)) return; val = Math.max(1, Math.min(50, val));
         const p = num.turn; let dir = 'exact';
         if (val < num.secret) { dir = 'up'; if (val + 1 > num.min) num.min = val + 1; }

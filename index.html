@@ -614,7 +614,6 @@
           <div id="numHistory" class="num-history"></div>
         </div>
 
-        <button id="freeResetBtn" class="btn btn-secondary btn-sm" type="button" style="align-self:center;margin-top:4px;">Oyunu Sıfırla (Serbest)</button>
       </section>
     </div>
   </div>
@@ -804,7 +803,25 @@
         const first = appState.names.findIndex((_, i) => i !== meIdx());
         return first >= 0 ? first : 0;
       }
-      function playerName(i) { return appState.names[i] || `${(i ?? 0) + 1}. Oyuncu`; }
+      function normalizeNames(raw) {
+        if (Array.isArray(raw)) return raw.map((x, idx) => x ? String(x) : (appState.names[idx] || ''));
+        if (raw && typeof raw === 'object') {
+          const keys = Object.keys(raw).map(Number).filter(n => !Number.isNaN(n) && n >= 0).sort((a, b) => a - b);
+          const out = [];
+          keys.forEach(k => { if (raw[k]) out[k] = String(raw[k]); });
+          return out;
+        }
+        return appState.names;
+      }
+      function playerName(i) {
+        const idx = Number(i);
+        if (Number.isNaN(idx) || idx < 0) return 'Oyuncu';
+        if (appState.names[idx]) return appState.names[idx];
+        if (idx === meIdx()) {
+          try { const sn = localStorage.getItem('gd_my_name'); if (sn) return sn; } catch (e) {}
+        }
+        return `${idx + 1}. Oyuncu`;
+      }
       function badgeClassFor(i) { return `badge-m${Math.abs(Number(i) || 0) % 8}`; }
       function duelPlayers() {
         if (appState.activeDuel && Array.isArray(appState.activeDuel.players) && appState.activeDuel.players.length === 2) {
@@ -942,7 +959,7 @@
         appState.pollTimer = setInterval(() => {
           if (document.hidden || appState.mode !== 'online') return;
           pullRoom(false);
-        }, 1800);
+        }, 900);
       }
 
       async function pullRoom(force = false) {
@@ -963,7 +980,7 @@
           appState.lastRev = data.updatedAt || Date.now();
 
           if (data.label) appState.roomLabel = data.label;
-          if (Array.isArray(data.names)) appState.names = data.names.filter(Boolean);
+          if (data.names) appState.names = normalizeNames(data.names);
           appState.tasks = Array.isArray(data.tasks) ? data.tasks : [];
 
           const prevInboxTs = appState.lastInboxTs;
@@ -1110,7 +1127,7 @@
             sfx.fail(); toast('Oda şifresi yanlış!'); roomPassInput.focus(); return;
           }
           const norm = s => String(s || '').trim().toLocaleLowerCase('tr-TR');
-          const remoteNames = Array.isArray(data.names) ? data.names.filter(Boolean) : [];
+          const remoteNames = normalizeNames(data.names);
           let idx = remoteNames.findIndex(n => norm(n) === norm(name));
           let updatedNames = [...remoteNames];
           if (idx === -1) {
@@ -1160,6 +1177,7 @@
         document.getElementById('tabGames').classList.toggle('active', !isT);
         document.getElementById('tasksPanel').classList.toggle('panel-hidden', !isT);
         document.getElementById('gamesPanel').classList.toggle('panel-hidden', isT);
+        renderActiveDuelBar();
       }
       document.getElementById('tabTasks').addEventListener('click', () => { sfx.click(); showMainTab('tasks'); });
       document.getElementById('tabGames').addEventListener('click', () => { sfx.click(); showMainTab('games'); });
@@ -1237,7 +1255,8 @@
       // Active Duel Bar
       function renderActiveDuelBar() {
         const bar = document.getElementById('activeDuelBar');
-        if (appState.activeDuel && !appState.activeDuel.finished) {
+        const inGamesView = !document.getElementById('gamesPanel').classList.contains('panel-hidden');
+        if (appState.activeDuel && !appState.activeDuel.finished && !inGamesView) {
           bar.classList.remove('panel-hidden');
           document.getElementById('activeDuelBarText').textContent = `🎲 "${appState.activeDuel.taskTitle}" (${GAME_NAMES[appState.activeDuel.gameKey]}) sürüyor!`;
         } else bar.classList.add('panel-hidden');
@@ -1445,10 +1464,6 @@
         if (appState.mode === 'online') pushPatch({ activeDuel: null });
         backToTasks();
       });
-      document.getElementById('freeResetBtn').addEventListener('click', () => {
-        const k = appState.activeGame, f = freshGameObj(k, 0);
-        applyRemoteGame(k, f); syncGameState(k, f); sfx.click();
-      });
 
       function freshGameObj(k, s) {
         if (k === 'bs') return freshBsObj(s);
@@ -1480,14 +1495,19 @@
         if (k === 'pen') {
           const shots = obj.shots || {};
           const sc = toPair(obj.scores, 0);
+          const remoteRound = Number(obj.round ?? 0);
+          pen.round = remoteRound;
           pen.shooter = Number(obj.shooter ?? 0);
           pen.shots = [Array.isArray(shots[0]) ? shots[0] : [], Array.isArray(shots[1]) ? shots[1] : []];
           pen.scores = [Number(sc[0] || 0), Number(sc[1] || 0)];
           pen.p0Pick = obj.p0Pick !== undefined && obj.p0Pick !== null ? Number(obj.p0Pick) : -1;
           pen.p1Pick = obj.p1Pick !== undefined && obj.p1Pick !== null ? Number(obj.p1Pick) : -1;
           pen.over = Boolean(obj.over);
-          if (!penAnim && !pen.over && pen.p0Pick !== -1 && pen.p1Pick !== -1) {
-            resolvePen(pen.p0Pick, pen.p1Pick);
+          if (!penAnim && !pen.over && pen.p0Pick !== -1 && pen.p1Pick !== -1 && penResolvedRound !== remoteRound) {
+            penResolvedRound = remoteRound;
+            const sz = pen.shooter === 0 ? pen.p0Pick : pen.p1Pick;
+            const dz = pen.shooter === 0 ? pen.p1Pick : pen.p0Pick;
+            resolvePen(sz, dz, remoteRound);
             return;
           }
           renderPen();
@@ -1642,10 +1662,9 @@
         }
       });
 
-      // === 2) PENALTY ===
-      function freshPenObj(s = 0) { return { shooter: s, shots: [[], []], scores: [0, 0], p0Pick: -1, p1Pick: -1, over: false }; }
-      const pen = freshPenObj(0); let penAnim = false;
-      function penMyPick(seat) { return seat === pen.shooter ? pen.p0Pick : pen.p1Pick; }
+      // === 2) PENALTY (Fixed seats: p0Pick = Seat 0, p1Pick = Seat 1) ===
+      function freshPenObj(s = 0) { return { round: 0, shooter: s, shots: [[], []], scores: [0, 0], p0Pick: -1, p1Pick: -1, over: false }; }
+      const pen = freshPenObj(0); let penAnim = false; let penResolvedRound = -1;
       function renderPen() {
         if (!Array.isArray(pen.shots)) pen.shots = [[], []];
         if (!Array.isArray(pen.scores)) pen.scores = [0, 0];
@@ -1661,7 +1680,7 @@
         const my = gameMySeat();
         const isSpec = my < 0;
         const isShooter = my === pen.shooter;
-        const myPick = isSpec ? -1 : penMyPick(my);
+        const myPick = isSpec ? -1 : (my === 0 ? pen.p0Pick : pen.p1Pick);
         document.querySelectorAll('[data-pen-zone]').forEach(b => {
           b.disabled = pen.over || penAnim || isSpec || myPick !== -1;
           b.classList.toggle('selected', !isSpec && myPick === Number(b.dataset.penZone));
@@ -1678,41 +1697,49 @@
         else if (n0 === n1 && s0 !== s1) return s0 > s1 ? 0 : 1;
         return -1;
       }
-      function resolvePen(sz, dz) {
+      function resolvePen(sz, dz, playedRound) {
         if (penAnim) return;
         penAnim = true; sfx.kick();
         const X = [102, 200, 298];
         document.getElementById('penKeeper').style.transform = `translate(${X[dz]}px,98px) rotate(${dz === 0 ? -24 : (dz === 2 ? 24 : 0)}deg)`;
         document.getElementById('penBall').style.transform = `translate(${X[sz]}px,78px) scale(0.68)`;
         const goal = sz !== dz;
-        if (!Array.isArray(pen.shots[pen.shooter])) pen.shots[pen.shooter] = [];
-        pen.shots[pen.shooter].push(goal ? 'G' : 'S');
-        if (goal) pen.scores[pen.shooter]++;
+        const shooterIdx = pen.shooter;
+        if (!Array.isArray(pen.shots[shooterIdx])) pen.shots[shooterIdx] = [];
+        pen.shots[shooterIdx].push(goal ? 'G' : 'S');
+        if (goal) pen.scores[shooterIdx]++;
         setTimeout(() => { document.getElementById('penResultText').textContent = goal ? 'GOL!' : 'KURTARIŞ!'; document.getElementById('penResultText').setAttribute('fill', goal ? '#4ade80' : '#f87171'); document.getElementById('penResultBanner').style.opacity = '1'; goal ? sfx.success() : sfx.fail(); }, 250);
         setTimeout(() => {
           const w = checkPenWin();
-          pen.p0Pick = -1; pen.p1Pick = -1; penAnim = false;
+          penAnim = false;
           document.getElementById('penKeeper').style.transform = 'translate(200px,108px)';
           document.getElementById('penBall').style.transform = 'translate(200px,216px) scale(1)';
           document.getElementById('penResultBanner').style.opacity = '0';
-          if (w !== -1) { pen.over = true; renderPen(); syncGameState('pen', pen); finishGameWithWinner(w); return; }
-          pen.shooter = 1 - pen.shooter; renderPen(); syncGameState('pen', pen);
+          pen.p0Pick = -1; pen.p1Pick = -1; pen.round = playedRound + 1;
+          if (w !== -1) {
+            pen.over = true; renderPen();
+            if (gameMySeat() === 0) syncGameState('pen', pen);
+            finishGameWithWinner(w);
+            return;
+          }
+          pen.shooter = 1 - shooterIdx; renderPen();
+          if (gameMySeat() === 0) syncGameState('pen', pen);
         }, 1200);
       }
       document.querySelectorAll('[data-pen-zone]').forEach(btn => btn.addEventListener('click', async () => {
         if (pen.over || penAnim) return;
         const my = gameMySeat(); if (my < 0) return;
-        const isShooter = my === pen.shooter;
-        if (isShooter && pen.p0Pick !== -1) return;
-        if (!isShooter && pen.p1Pick !== -1) return;
+        const key = my === 0 ? 'p0Pick' : 'p1Pick';
+        if (pen[key] !== -1) return;
         const z = Number(btn.dataset.penZone); sfx.click();
-        const key = isShooter ? 'p0Pick' : 'p1Pick';
         pen[key] = z;
-        if (pen.p0Pick !== -1 && pen.p1Pick !== -1) {
-          resolvePen(pen.p0Pick, pen.p1Pick);
-        } else {
-          renderPen();
-          await syncGamePatch({ [`games/pen/${key}`]: z });
+        renderPen();
+        await syncGamePatch({ [`games/pen/${key}`]: z });
+        if (pen.p0Pick !== -1 && pen.p1Pick !== -1 && penResolvedRound !== pen.round) {
+          penResolvedRound = pen.round;
+          const sz = pen.shooter === 0 ? pen.p0Pick : pen.p1Pick;
+          const dz = pen.shooter === 0 ? pen.p1Pick : pen.p0Pick;
+          resolvePen(sz, dz, pen.round);
         }
       }));
       document.getElementById('penPrivacyBtn').addEventListener('click', () => { sfx.click(); document.getElementById('penPrivacy').classList.add('panel-hidden'); document.getElementById('penArea').classList.remove('panel-hidden'); renderPen(); });
@@ -1775,11 +1802,10 @@
         if (rps[key]) return;
         const ch = btn.dataset.rpsPick; sfx.click();
         rps[key] = ch;
-        if (rps.p0Pick && rps.p1Pick) {
+        renderRps();
+        await syncGamePatch({ [`games/rps/${key}`]: ch });
+        if (rps.p0Pick && rps.p1Pick && !rps.rev0) {
           resolveRps(rps.p0Pick, rps.p1Pick);
-        } else {
-          renderRps();
-          await syncGamePatch({ [`games/rps/${key}`]: ch });
         }
       }));
       document.getElementById('rpsNextBtn').addEventListener('click', async () => {
